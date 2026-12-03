@@ -1,0 +1,6 @@
+{
+  "name": "FarmShare AI",
+  "description": "Share Equipment. Empower Farmers. Grow Together. An AI-powered community agricultural equipment sharing ecosystem for farmers and local machinery owners.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

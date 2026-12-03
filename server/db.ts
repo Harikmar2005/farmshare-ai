@@ -1,0 +1,185 @@
+import Database from "better-sqlite3";
+import path from "path";
+
+const DB_PATH = path.resolve(process.cwd(), "farmshare.db");
+
+export const db = new Database(DB_PATH);
+db.pragma("journal_mode = WAL");
+db.pragma("foreign_keys = ON");
+
+export function initSchema(): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      full_name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      phone TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('farmer', 'owner', 'admin')),
+      language_pref TEXT NOT NULL DEFAULT 'en',
+      is_demo INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS farmer_profiles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      village TEXT NOT NULL,
+      town TEXT NOT NULL,
+      district TEXT NOT NULL,
+      latitude REAL NOT NULL,
+      longitude REAL NOT NULL,
+      farm_size_acres REAL NOT NULL DEFAULT 2.5,
+      primary_crops TEXT NOT NULL DEFAULT 'Paddy',
+      soil_type TEXT NOT NULL DEFAULT 'Alluvial Clay',
+      irrigation_source TEXT NOT NULL DEFAULT 'Canal & Borewell'
+    );
+
+    CREATE TABLE IF NOT EXISTS owner_profiles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      business_name TEXT NOT NULL,
+      village TEXT NOT NULL,
+      town TEXT NOT NULL,
+      district TEXT NOT NULL,
+      latitude REAL NOT NULL,
+      longitude REAL NOT NULL,
+      verification_status TEXT NOT NULL DEFAULT 'pending' CHECK (verification_status IN ('pending', 'verified', 'rejected')),
+      rating_avg REAL NOT NULL DEFAULT 4.8,
+      total_reviews INTEGER NOT NULL DEFAULT 0,
+      years_experience INTEGER NOT NULL DEFAULT 5
+    );
+
+    CREATE TABLE IF NOT EXISTS equipment_categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      slug TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      tamil_name TEXT NOT NULL,
+      description TEXT NOT NULL,
+      icon_key TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS equipment (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      category_id INTEGER NOT NULL REFERENCES equipment_categories(id),
+      name TEXT NOT NULL,
+      tamil_name TEXT NOT NULL,
+      description TEXT NOT NULL,
+      image_url TEXT NOT NULL,
+      image_kind TEXT NOT NULL DEFAULT 'photo',
+      price_per_hour REAL NOT NULL,
+      price_per_day REAL NOT NULL,
+      village TEXT NOT NULL,
+      town TEXT NOT NULL,
+      district TEXT NOT NULL,
+      latitude REAL NOT NULL,
+      longitude REAL NOT NULL,
+      condition TEXT NOT NULL CHECK (condition IN ('Excellent', 'Good', 'Fair')),
+      specifications_json TEXT NOT NULL,
+      suitable_crops_json TEXT NOT NULL,
+      suitable_activities_json TEXT NOT NULL,
+      is_available INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'flagged')),
+      is_demo INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS equipment_availability (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      equipment_id INTEGER NOT NULL REFERENCES equipment(id) ON DELETE CASCADE,
+      blocked_date TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT 'Owner reserved',
+      UNIQUE(equipment_id, blocked_date)
+    );
+
+    CREATE TABLE IF NOT EXISTS bookings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      equipment_id INTEGER NOT NULL REFERENCES equipment(id) ON DELETE CASCADE,
+      farmer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      booking_date TEXT NOT NULL,
+      duration_type TEXT NOT NULL CHECK (duration_type IN ('hours', 'days')),
+      duration_value INTEGER NOT NULL CHECK (duration_value > 0),
+      total_price REAL NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Accepted', 'Rejected', 'Completed', 'Cancelled')),
+      is_simulated INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS reviews (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      booking_id INTEGER NOT NULL UNIQUE REFERENCES bookings(id) ON DELETE CASCADE,
+      equipment_id INTEGER NOT NULL REFERENCES equipment(id) ON DELETE CASCADE,
+      farmer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+      comment TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      message TEXT NOT NULL,
+      type TEXT NOT NULL DEFAULT 'booking',
+      is_read INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS owner_verification (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+      document_ref TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+      reviewed_by INTEGER REFERENCES users(id),
+      reviewed_at TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      equipment_id INTEGER NOT NULL REFERENCES equipment(id) ON DELETE CASCADE,
+      reporter_user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reason TEXT NOT NULL,
+      details TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'resolved', 'dismissed')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_equipment_category ON equipment(category_id);
+    CREATE INDEX IF NOT EXISTS idx_equipment_district ON equipment(district);
+    CREATE INDEX IF NOT EXISTS idx_bookings_equipment_date ON bookings(equipment_id, booking_date);
+    CREATE INDEX IF NOT EXISTS idx_bookings_farmer ON bookings(farmer_id);
+    CREATE INDEX IF NOT EXISTS idx_bookings_owner ON bookings(owner_id);
+  `);
+}
+
+export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371;
+  const dLat = ((lat2 - lat1) * Math.PI) / 180;
+  const dLon = ((lon2 - lon1) * Math.PI) / 180;
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos((lat1 * Math.PI) / 180) *
+      Math.cos((lat2 * Math.PI) / 180) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R * c * 10) / 10;
+}
+
+export const DISTRICT_COORDS: Record<string, { lat: number; lng: number }> = {
+  Thanjavur: { lat: 10.787, lng: 79.1378 },
+  Trichy: { lat: 10.7905, lng: 78.7047 },
+  Madurai: { lat: 9.9252, lng: 78.1198 },
+  Coimbatore: { lat: 11.0168, lng: 76.9558 },
+  Salem: { lat: 11.6643, lng: 78.146 },
+  Erode: { lat: 11.341, lng: 77.7172 },
+  Chennai: { lat: 13.0827, lng: 80.2707 },
+};

@@ -1,0 +1,122 @@
+import { useState } from "react";
+import { setAuthToken } from "./lib/api.ts";
+import type { FarmerProfile, UserAccount } from "./types.ts";
+import { Navbar, type AppSection } from "./components/Navbar.tsx";
+import { MarketplaceView } from "./components/MarketplaceView.tsx";
+import { AiMatcherView } from "./components/AiMatcherView.tsx";
+import { ActivityGuideView } from "./components/ActivityGuideView.tsx";
+import { FarmVoiceAssistant } from "./components/FarmVoiceAssistant.tsx";
+import { RoleDashboardView } from "./components/RoleDashboardView.tsx";
+import { AuthModal } from "./components/AuthModal.tsx";
+import { EquipmentModal } from "./components/EquipmentModal.tsx";
+
+export default function App() {
+  const [activeSection, setActiveSection] = useState<AppSection>("marketplace");
+  const [user, setUser] = useState<UserAccount | null>(null);
+  const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [selectedEquipmentId, setSelectedEquipmentId] = useState<number | null>(null);
+  const [refreshSignal, setRefreshSignal] = useState(0);
+
+  const farmerProfile =
+    user?.role === "farmer" ? (user.profile as FarmerProfile | null) : null;
+
+  const handleAuthenticated = (loggedInUser: UserAccount) => {
+    setUser(loggedInUser);
+    setActiveSection("dashboard");
+  };
+
+  const handleLogout = () => {
+    setAuthToken(null);
+    setUser(null);
+    setActiveSection("marketplace");
+  };
+
+  return (
+    <div className="min-h-screen flex flex-col bg-[#F8FAF5] text-slate-900">
+      <Navbar
+        activeSection={activeSection}
+        onNavigate={setActiveSection}
+        user={user}
+        onOpenAuth={() => setAuthModalOpen(true)}
+        onLogout={handleLogout}
+      />
+
+      <main className="flex-1">
+        {activeSection === "marketplace" && (
+          <MarketplaceView
+            defaultDistrict={farmerProfile?.district || "All"}
+            onSelectEquipment={setSelectedEquipmentId}
+            onNavigate={setActiveSection}
+          />
+        )}
+
+        {activeSection === "ai-matcher" && (
+          <AiMatcherView
+            defaultDistrict={farmerProfile?.district || "Thanjavur"}
+            defaultAcres={farmerProfile?.farm_size_acres || 3}
+            defaultCrop={farmerProfile?.primary_crops?.split(",")[0]?.trim() || "Paddy"}
+            onSelectEquipment={setSelectedEquipmentId}
+          />
+        )}
+
+        {activeSection === "activity-guide" && (
+          <ActivityGuideView
+            defaultDistrict={farmerProfile?.district || "Thanjavur"}
+            onSelectEquipment={setSelectedEquipmentId}
+          />
+        )}
+
+        {activeSection === "voice-ai" && (
+          <FarmVoiceAssistant
+            defaultDistrict={farmerProfile?.district || "Thanjavur"}
+            onSelectEquipment={setSelectedEquipmentId}
+          />
+        )}
+
+        {activeSection === "dashboard" && (
+          <RoleDashboardView
+            user={user}
+            onOpenAuth={() => setAuthModalOpen(true)}
+            onSelectEquipment={setSelectedEquipmentId}
+            onNavigate={setActiveSection}
+            refreshSignal={refreshSignal}
+            onUserUpdated={setUser}
+          />
+        )}
+      </main>
+
+      <footer className="bg-white border-t border-slate-200 mt-12">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+          <div className="inline-flex items-center gap-2">
+            <img
+              src="/assets/aistudio/__585f7af6.jpeg"
+              alt="FarmShare AI logo"
+              className="w-6 h-6 rounded-md object-contain shrink-0"
+            />
+            <span>FarmShare AI — Share Equipment. Empower Farmers. Grow Together.</span>
+          </div>
+          <div>
+            Demonstration listings & simulated bookings for Tamil Nadu agricultural communities.
+          </div>
+        </div>
+      </footer>
+
+      <AuthModal
+        isOpen={authModalOpen}
+        onClose={() => setAuthModalOpen(false)}
+        onAuthenticated={handleAuthenticated}
+      />
+
+      <EquipmentModal
+        equipmentId={selectedEquipmentId}
+        user={user}
+        onClose={() => setSelectedEquipmentId(null)}
+        onOpenAuth={() => {
+          setSelectedEquipmentId(null);
+          setAuthModalOpen(true);
+        }}
+        onBookingCreated={() => setRefreshSignal((s) => s + 1)}
+      />
+    </div>
+  );
+}
