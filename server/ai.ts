@@ -74,24 +74,40 @@ interface DbEquipmentRow {
   verification_status: string;
 }
 
-function isDateBookedOrBlocked(equipmentId: number, dateStr?: string): boolean {
-  if (!dateStr) return false;
-  const booking = db
+function parseJsonArray(raw: string | null | undefined): string[] {
+  try {
+    const parsed = JSON.parse(raw || "[]");
+    return Array.isArray(parsed) ? (parsed as string[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function getUnavailableEquipmentIds(dateStr?: string): Set<number> {
+  const unavailable = new Set<number>();
+  if (!dateStr) return unavailable;
+
+  const bookedRows = db
     .prepare(
-      `SELECT id FROM bookings
-       WHERE equipment_id = ? AND booking_date = ? AND status IN ('Pending', 'Accepted')
-       LIMIT 1`
+      `SELECT equipment_id FROM bookings
+       WHERE booking_date = ? AND status IN ('Pending', 'Accepted')`
     )
-    .get(equipmentId, dateStr);
-  if (booking) return true;
-  const blocked = db
+    .all(dateStr) as Array<{ equipment_id: number }>;
+  for (const row of bookedRows) {
+    unavailable.add(row.equipment_id);
+  }
+
+  const blockedRows = db
     .prepare(
-      `SELECT id FROM equipment_availability
-       WHERE equipment_id = ? AND blocked_date = ?
-       LIMIT 1`
+      `SELECT equipment_id FROM equipment_availability
+       WHERE blocked_date = ?`
     )
-    .get(equipmentId, dateStr);
-  return Boolean(blocked);
+    .all(dateStr) as Array<{ equipment_id: number }>;
+  for (const row of blockedRows) {
+    unavailable.add(row.equipment_id);
+  }
+
+  return unavailable;
 }
 
 function getAllActiveEquipment(): DbEquipmentRow[] {
@@ -132,7 +148,12 @@ export interface ScoreBreakdown {
 }
 
 export async function recommendEquipment(input: MatchRequest) {
-  const rows = getAllActiveEquipment();
+  const rows = getAllActiveEquipment().map((row) => ({
+    row,
+    crops: parseJsonArray(row.suitable_crops_json),
+    acts: parseJsonArray(row.suitable_activities_json),
+  }));
+  const unavailableIds = getUnavailableEquipmentIds(input.requiredDate);
   const targetCoord = DISTRICT_COORDS[input.district] || DISTRICT_COORDS.Thanjavur;
   const cropLower = (input.cropType || "").toLowerCase();
   const actLower = (input.activity || "").toLowerCase();
@@ -140,11 +161,9 @@ export async function recommendEquipment(input: MatchRequest) {
   const acres = Math.max(0.5, Number(input.farmSizeAcres) || 2);
   const estHours = Math.max(2, Math.min(16, Math.ceil(acres * 1.5)));
 
-  const scored = rows.map((row) => {
-    const crops: string[] = JSON.parse(row.suitable_crops_json || "[]");
-    const acts: string[] = JSON.parse(row.suitable_activities_json || "[]");
+  const scored = rows.map(({ row, crops, acts }) => {
     const distanceKm = haversineKm(targetCoord.lat, targetCoord.lng, row.latitude, row.longitude);
-    const availableOnDate = row.is_available === 1 && !isDateBookedOrBlocked(row.id, input.requiredDate);
+    const availableOnDate = row.is_available === 1 && !unavailableIds.has(row.id);
 
     // 1. Farming activity compatibility (25)
     let actScore = 6;

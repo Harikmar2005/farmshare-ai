@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import request from "supertest";
-import { getTestApp, getDemoUserId } from "./testApp.ts";
+import { getTestApp, getDemoUserId, getDemoUserToken } from "./testApp.ts";
 
 describe("Equipment Catalog, Filtering, Pagination, and Owner CRUD", () => {
   const app = getTestApp();
@@ -141,12 +141,10 @@ describe("Equipment Catalog, Filtering, Pagination, and Owner CRUD", () => {
     expect(unblockRes.status).toBe(200);
 
     // Paused equipment is hidden from farmers/public on GET /:id but visible to its owner
-    const adminLogin = await request(app)
-      .post("/api/auth/demo-login")
-      .send({ userId: getDemoUserId("admin", 0) });
+    const adminToken = getDemoUserToken("admin", 0);
     await request(app)
       .patch(`/api/admin/equipment/${createdEquipId}/status`)
-      .set("Authorization", `Bearer ${adminLogin.body.token}`)
+      .set("Authorization", `Bearer ${adminToken}`)
       .send({ status: "paused" });
 
     const farmerHidden = await request(app)

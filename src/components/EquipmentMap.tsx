@@ -5,9 +5,14 @@ import type { EquipmentItem } from "../types.ts";
 interface EquipmentMapProps {
   equipment: EquipmentItem[];
   onSelectEquipment: (id: number) => void;
+  onSwitchToList?: () => void;
 }
 
-export function EquipmentMap({ equipment, onSelectEquipment }: EquipmentMapProps) {
+export function EquipmentMap({
+  equipment,
+  onSelectEquipment,
+  onSwitchToList,
+}: EquipmentMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
@@ -19,6 +24,7 @@ export function EquipmentMap({ equipment, onSelectEquipment }: EquipmentMapProps
       center: [10.85, 78.65],
       zoom: 7,
       scrollWheelZoom: false,
+      keyboard: true,
     });
 
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
@@ -50,13 +56,20 @@ export function EquipmentMap({ equipment, onSelectEquipment }: EquipmentMapProps
       const latlng: L.LatLngExpression = [item.latitude, item.longitude];
       bounds.push(latlng);
 
-      const marker = L.circleMarker(latlng, {
-        radius: 8,
-        fillColor: item.is_available ? "#15803D" : "#64748B",
-        color: "#FFFFFF",
-        weight: 2,
-        opacity: 1,
-        fillOpacity: 0.92,
+      const icon = L.divIcon({
+        className: "",
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+        html: `<span style="display:block;width:16px;height:16px;border-radius:9999px;background:${
+          item.is_available ? "#15803D" : "#475569"
+        };border:2px solid #FFFFFF;box-shadow:0 1px 3px rgba(15,23,42,0.35);"></span>`,
+      });
+
+      const marker = L.marker(latlng, {
+        icon,
+        keyboard: true,
+        title: `${item.name} — ${item.town}, ${item.district}`,
+        alt: `${item.name} (${item.town}, ${item.district})`,
       });
 
       const wrapper = document.createElement("div");
@@ -98,25 +111,40 @@ export function EquipmentMap({ equipment, onSelectEquipment }: EquipmentMapProps
 
   return (
     <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-      <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
+      <div className="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="text-sm font-semibold text-slate-900">
             Tamil Nadu Equipment Discovery Map
           </h3>
-          <p className="text-xs text-slate-600">
-            Click any green marker to view rates and send a booking request (Demo Coordinates)
+          <p id="equipment-map-instructions" className="text-xs text-slate-600">
+            Click or tab to any marker to view rates and book, use arrow keys to pan and +/- to zoom, or use List view.
           </p>
         </div>
-        <span className="text-xs font-mono tabular-nums text-slate-600">
-          {equipment.length} machines shown
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="text-xs font-mono tabular-nums text-slate-600">
+            {equipment.length} machines shown
+          </span>
+          {onSwitchToList && (
+            <button
+              type="button"
+              onClick={onSwitchToList}
+              className="px-3 py-1.5 text-xs font-semibold border border-slate-300 rounded-lg bg-white text-slate-800 hover:border-[#15803D] cursor-pointer"
+            >
+              Switch to List view
+            </button>
+          )}
+        </div>
       </div>
       <div
         ref={containerRef}
         role="region"
+        tabIndex={0}
         aria-label="Interactive Tamil Nadu agricultural equipment map"
-        className="w-full h-[360px] sm:h-[420px]"
+        aria-describedby="equipment-map-instructions"
+        className="w-full h-[360px] sm:h-[420px] focus:outline-2 focus:outline-[#15803D]"
       />
     </div>
   );
 }
+
+export default EquipmentMap;

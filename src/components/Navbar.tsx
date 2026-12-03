@@ -103,31 +103,40 @@ export function Navbar({
             type="button"
             aria-label="Toggle navigation menu"
             aria-expanded={mobileOpen}
+            aria-controls="mobile-nav-menu"
             onClick={() => setMobileOpen((prev) => !prev)}
             className="md:hidden p-2 text-slate-700 hover:text-slate-900 rounded-lg cursor-pointer"
           >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {mobileOpen ? <X className="w-5 h-5" aria-hidden="true" /> : <Menu className="w-5 h-5" aria-hidden="true" />}
           </button>
         </div>
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden bg-white border-t border-slate-200 px-4 py-3 space-y-1">
-          {navItems.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => handleSelect(item.id)}
-              className={`block w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium ${
-                activeSection === item.id
-                  ? "bg-[#DCFCE7] text-[#14532D]"
-                  : "text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <nav
+          id="mobile-nav-menu"
+          aria-label="Mobile navigation"
+          className="md:hidden bg-white border-t border-slate-200 px-4 py-3 space-y-1"
+        >
+          {navItems.map((item) => {
+            const active = activeSection === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                onClick={() => handleSelect(item.id)}
+                className={`block w-full text-left px-3 py-2.5 rounded-lg text-sm font-medium ${
+                  active
+                    ? "bg-[#DCFCE7] text-[#14532D]"
+                    : "text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                {item.label}
+              </button>
+            );
+          })}
+        </nav>
       )}
     </header>
   );

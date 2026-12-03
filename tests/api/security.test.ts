@@ -19,15 +19,28 @@ describe("Security Hardening: Headers, CORS, Rate Limiting, and Magic-Byte Uploa
     }
   });
 
-  it("sets strict Helmet HTTP security headers without breaking iframe compatibility", async () => {
+  it("sets strict Helmet HTTP security headers including CSP without breaking iframe compatibility", async () => {
     const res = await request(app).get("/api/health");
     expect(res.status).toBe(200);
     expect(res.headers["x-content-type-options"]).toBe("nosniff");
     expect(res.headers["x-dns-prefetch-control"]).toBe("off");
     expect(res.headers["referrer-policy"]).toBe("strict-origin-when-cross-origin");
     expect(res.headers["permissions-policy"]).toContain("geolocation=(self)");
+    expect(res.headers["content-security-policy"]).toContain("default-src 'self'");
+    expect(res.headers["content-security-policy"]).toContain("https://*.tile.openstreetmap.org");
+    expect(res.headers["content-security-policy"]).toContain("script-src 'self'");
     expect(res.headers["x-powered-by"]).toBeUndefined();
     expect(res.headers["x-frame-options"]).toBeUndefined();
+
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = "production";
+    try {
+      const prodRes = await request(app).get("/api/health");
+      expect(prodRes.headers["content-security-policy"]).toContain("script-src 'self';");
+      expect(prodRes.headers["content-security-policy"]).toContain("connect-src 'self'");
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+    }
   });
 
   it("allows trusted origins and blocks untrusted cross-origin API requests", async () => {

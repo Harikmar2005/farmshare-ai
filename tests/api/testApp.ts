@@ -1,15 +1,24 @@
+import { beforeAll } from "vitest";
 import { initSchema, db } from "../../server/db.ts";
 import { seedDatabase } from "../../server/seed.ts";
+import { signToken } from "../../server/auth.ts";
 import { createApp } from "../../server/app.ts";
 
-let initialized = false;
+let seedPromise: Promise<void> | null = null;
+
+export async function ensureTestSeeded(): Promise<void> {
+  initSchema();
+  if (!seedPromise) {
+    seedPromise = seedDatabase();
+  }
+  await seedPromise;
+}
 
 export function getTestApp() {
-  if (!initialized) {
-    initSchema();
-    seedDatabase();
-    initialized = true;
-  }
+  initSchema();
+  beforeAll(async () => {
+    await ensureTestSeeded();
+  });
   return createApp();
 }
 
@@ -22,6 +31,22 @@ export function getDemoUserId(role: "farmer" | "owner" | "admin", offset = 0): n
     throw new Error(`No demo user found for role ${role} at offset ${offset}`);
   }
   return target.id;
+}
+
+export function getDemoUserToken(role: "farmer" | "owner" | "admin", offset = 0): string {
+  const rows = db
+    .prepare("SELECT id, email, role, full_name FROM users WHERE is_demo = 1 AND role = ? ORDER BY id ASC")
+    .all(role) as Array<{
+    id: number;
+    email: string;
+    role: "farmer" | "owner" | "admin";
+    full_name: string;
+  }>;
+  const target = rows[offset];
+  if (!target) {
+    throw new Error(`No demo user found for role ${role} at offset ${offset}`);
+  }
+  return signToken(target);
 }
 
 export { db };

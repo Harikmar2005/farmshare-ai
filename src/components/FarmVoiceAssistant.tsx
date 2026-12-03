@@ -302,6 +302,8 @@ export function FarmVoiceAssistant({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? "voice-query-error" : undefined}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -385,7 +387,11 @@ export function FarmVoiceAssistant({
       </div>
 
       {error && (
-        <div role="alert" className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+        <div
+          id="voice-query-error"
+          role="alert"
+          className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900"
+        >
           {error}
         </div>
       )}

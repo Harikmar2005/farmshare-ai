@@ -33,16 +33,16 @@ export interface AuthenticatedRequest extends Request {
   user?: JwtUserPayload;
 }
 
-export function hashPassword(password: string): string {
-  return bcrypt.hashSync(password, 10);
+export async function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 10);
 }
 
-export function verifyPassword(password: string, hash: string): boolean {
-  return bcrypt.compareSync(password, hash);
+export async function verifyPassword(password: string, hash: string): Promise<boolean> {
+  return bcrypt.compare(password, hash);
 }
 
 export function signToken(user: JwtUserPayload): string {
-  return jwt.sign(user, getJwtSecret(), { expiresIn: "7d" });
+  return jwt.sign(user, getJwtSecret(), { expiresIn: "1d" });
 }
 
 export function verifyToken(token: string): JwtUserPayload | null {

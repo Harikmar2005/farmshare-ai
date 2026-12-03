@@ -2,16 +2,17 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { Navbar } from "../../src/components/Navbar.tsx";
+import { expectNoAxeViolations } from "./axeHelper.ts";
 
 afterEach(() => {
   cleanup();
 });
 
 describe("Navbar component", () => {
-  it("renders 5 navigation links and Sign In when unauthenticated", () => {
+  it("renders 5 navigation links, Sign In when unauthenticated, and passes axe checks", async () => {
     const onNavigate = vi.fn();
     const onOpenAuth = vi.fn();
-    render(
+    const { container } = render(
       <Navbar
         activeSection="marketplace"
         onNavigate={onNavigate}
@@ -23,6 +24,8 @@ describe("Navbar component", () => {
 
     expect(screen.getByText("FarmShare AI")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Marketplace" })).toHaveAttribute("aria-current", "page");
+    await expectNoAxeViolations(container);
+
     fireEvent.click(screen.getByRole("button", { name: "AI Matcher" }));
     expect(onNavigate).toHaveBeenCalledWith("ai-matcher");
 

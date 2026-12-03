@@ -9,7 +9,7 @@ import { createApp } from "./server/app.ts";
 
 async function startServer() {
   initSchema();
-  seedDatabase();
+  await seedDatabase();
 
   const app = createApp();
   const PORT = Number(process.env.PORT || 3000);

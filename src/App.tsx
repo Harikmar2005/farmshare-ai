@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Suspense, lazy, useState } from "react";
 import { setAuthToken } from "./lib/api.ts";
 import type { FarmerProfile, UserAccount } from "./types.ts";
 import { Navbar, type AppSection } from "./components/Navbar.tsx";
@@ -6,9 +6,10 @@ import { MarketplaceView } from "./components/MarketplaceView.tsx";
 import { AiMatcherView } from "./components/AiMatcherView.tsx";
 import { ActivityGuideView } from "./components/ActivityGuideView.tsx";
 import { FarmVoiceAssistant } from "./components/FarmVoiceAssistant.tsx";
-import { RoleDashboardView } from "./components/RoleDashboardView.tsx";
 import { AuthModal } from "./components/AuthModal.tsx";
 import { EquipmentModal } from "./components/EquipmentModal.tsx";
+
+const RoleDashboardView = lazy(() => import("./components/RoleDashboardView.tsx"));
 
 export default function App() {
   const [activeSection, setActiveSection] = useState<AppSection>("marketplace");
@@ -35,7 +36,7 @@ export default function App() {
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAF5] text-slate-900">
       <a
-        href="#main-content"
+        href="#main"
         className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-[#14532D] focus:text-white focus:rounded-lg focus:text-xs focus:font-semibold"
       >
         Skip to main content
@@ -49,7 +50,7 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      <main id="main-content" className="flex-1">
+      <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">
         {activeSection === "marketplace" && (
           <MarketplaceView
             defaultDistrict={farmerProfile?.district || "All"}
@@ -85,14 +86,26 @@ export default function App() {
         )}
 
         {activeSection === "dashboard" && (
-          <RoleDashboardView
-            user={user}
-            onOpenAuth={() => setAuthModalOpen(true)}
-            onSelectEquipment={setSelectedEquipmentId}
-            onNavigate={setActiveSection}
-            refreshSignal={refreshSignal}
-            onUserUpdated={setUser}
-          />
+          <Suspense
+            fallback={
+              <div
+                role="status"
+                aria-live="polite"
+                className="max-w-7xl mx-auto px-4 sm:px-6 py-12 text-sm text-slate-600"
+              >
+                Loading dashboard...
+              </div>
+            }
+          >
+            <RoleDashboardView
+              user={user}
+              onOpenAuth={() => setAuthModalOpen(true)}
+              onSelectEquipment={setSelectedEquipmentId}
+              onNavigate={setActiveSection}
+              refreshSignal={refreshSignal}
+              onUserUpdated={setUser}
+            />
+          </Suspense>
         )}
       </main>
 

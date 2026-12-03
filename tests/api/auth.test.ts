@@ -109,10 +109,13 @@ describe("Authentication, Registration, and JWT Security", () => {
     expect(badRes.body.code).toBe("INVALID_CREDENTIALS");
   });
 
-  it("supports demo-login only for seeded demo accounts and supports profile updates", async () => {
+  it("supports demo-login only for non-admin demo accounts by default and supports profile updates", async () => {
     const listRes = await request(app).get("/api/auth/demo-accounts");
     expect(listRes.status).toBe(200);
-    expect(listRes.body.accounts.length).toBeGreaterThanOrEqual(16);
+    expect(listRes.body.accounts.length).toBeGreaterThanOrEqual(15);
+    expect(
+      listRes.body.accounts.some((a: { role: string }) => a.role === "admin")
+    ).toBe(false);
 
     const farmerId = getDemoUserId("farmer");
     const demoLoginRes = await request(app)
@@ -142,6 +145,83 @@ describe("Authentication, Registration, and JWT Security", () => {
       .post("/api/auth/demo-login")
       .send({ userId: nonDemo.id });
     expect(blockedDemo.status).toBe(404);
+  });
+
+  it("gates demo-login in production and blocks demo admin login unless ENABLE_DEMO_ADMIN=true", async () => {
+    const adminId = getDemoUserId("admin");
+    const farmerId = getDemoUserId("farmer");
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevDemo = process.env.ENABLE_DEMO_LOGIN;
+    const prevAdmin = process.env.ENABLE_DEMO_ADMIN;
+
+    try {
+      // Admin demo login blocked by default
+      delete process.env.ENABLE_DEMO_ADMIN;
+      const blockedAdmin = await request(app)
+        .post("/api/auth/demo-login")
+        .send({ userId: adminId });
+      expect(blockedAdmin.status).toBe(403);
+      expect(blockedAdmin.body.code).toBe("DEMO_ADMIN_DISABLED");
+
+      // Admin demo login permitted only when explicitly enabled
+      process.env.ENABLE_DEMO_ADMIN = "true";
+      const okAdmin = await request(app)
+        .post("/api/auth/demo-login")
+        .send({ userId: adminId });
+      expect(okAdmin.status).toBe(200);
+
+      // In production without ENABLE_DEMO_LOGIN=true, demo routes return 404
+      process.env.NODE_ENV = "production";
+      process.env.JWT_SECRET = "farmshare-prod-secret-minimum-32-characters-long";
+      delete process.env.ENABLE_DEMO_LOGIN;
+
+      const prodList = await request(app).get("/api/auth/demo-accounts");
+      expect(prodList.status).toBe(404);
+
+      const prodLogin = await request(app)
+        .post("/api/auth/demo-login")
+        .send({ userId: farmerId });
+      expect(prodLogin.status).toBe(404);
+    } finally {
+      process.env.NODE_ENV = prevNodeEnv;
+      process.env.ENABLE_DEMO_LOGIN = prevDemo;
+      process.env.ENABLE_DEMO_ADMIN = prevAdmin;
+      delete process.env.JWT_SECRET;
+    }
+  });
+
+  it("enforces 5/min IP+email login rate limiting and issues 1-day JWTs", async () => {
+    const prevDisable = process.env.DISABLE_RATE_LIMIT;
+    process.env.DISABLE_RATE_LIMIT = "false";
+    try {
+      const rateEmail = `ratelimit.${suffix}@farmshare.in`;
+      for (let i = 0; i < 5; i++) {
+        const res = await request(app).post("/api/auth/login").send({
+          email: rateEmail,
+          password: "WrongPassword99",
+        });
+        expect(res.status).toBe(401);
+      }
+      const blocked = await request(app).post("/api/auth/login").send({
+        email: rateEmail,
+        password: "WrongPassword99",
+      });
+      expect(blocked.status).toBe(429);
+      expect(blocked.body.code).toBe("RATE_LIMIT_EXCEEDED");
+
+      // Separate email still works within its own IP+email bucket
+      const otherLogin = await request(app).post("/api/auth/login").send({
+        email: farmerEmail,
+        password: "Harvest2025",
+      });
+      expect(otherLogin.status).toBe(200);
+      const decoded = JSON.parse(
+        Buffer.from(otherLogin.body.token.split(".")[1], "base64url").toString("utf8")
+      ) as { iat: number; exp: number };
+      expect(decoded.exp - decoded.iat).toBe(86400);
+    } finally {
+      process.env.DISABLE_RATE_LIMIT = prevDisable;
+    }
   });
 
   it("rejects missing or invalid JWT tokens and rejects deactivated users immediately", async () => {

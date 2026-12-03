@@ -52,7 +52,7 @@ export function AiMatcherView({
   const [requiredEquipment, setRequiredEquipment] = useState("");
   const [farmSizeAcres, setFarmSizeAcres] = useState(String(defaultAcres));
   const [district, setDistrict] = useState(defaultDistrict);
-  const [requiredDate, setRequiredDate] = useState(
+  const [requiredDate, setRequiredDate] = useState(() =>
     new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)
   );
   const [budget, setBudget] = useState("4500");

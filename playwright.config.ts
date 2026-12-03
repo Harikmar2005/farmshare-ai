@@ -20,7 +20,7 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: `PORT=3100 FARMSHARE_DB_PATH=${e2eDbPath} DISABLE_RATE_LIMIT=true npx tsx server.ts`,
+    command: `PORT=3100 FARMSHARE_DB_PATH=${e2eDbPath} DISABLE_RATE_LIMIT=true ENABLE_DEMO_ADMIN=true npx tsx server.ts`,
     url: "http://127.0.0.1:3100/api/health",
     reuseExistingServer: false,
     timeout: 30000,

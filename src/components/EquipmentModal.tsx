@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X, Calendar, MapPin, Star, ShieldCheck, Flag, AlertCircle, CheckCircle2 } from "lucide-react";
 import { apiFetch } from "../lib/api.ts";
+import { useFocusTrap } from "../lib/useFocusTrap.ts";
 import type { EquipmentItem, UserAccount } from "../types.ts";
 import { EquipmentVisual } from "./EquipmentVisual.tsx";
 
@@ -37,8 +38,9 @@ export function EquipmentModal({
   const [detail, setDetail] = useState<EquipmentDetailResponse | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-  const [bookingDate, setBookingDate] = useState(tomorrow);
+  const [bookingDate, setBookingDate] = useState(() =>
+    new Date(Date.now() + 86400000).toISOString().slice(0, 10)
+  );
   const [durationType, setDurationType] = useState<"hours" | "days">("hours");
   const [durationValue, setDurationValue] = useState(4);
   const [notes, setNotes] = useState("");
@@ -51,46 +53,49 @@ export function EquipmentModal({
   const [reportReason, setReportReason] = useState("Pricing or specification discrepancy");
   const [reportDetails, setReportDetails] = useState("");
   const [reportMsg, setReportMsg] = useState("");
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useFocusTrap(Boolean(equipmentId), dialogRef, onClose);
 
   useEffect(() => {
-    if (!equipmentId) {
-      setDetail(null);
-      return;
-    }
+    if (!equipmentId) return;
+    let cancelled = false;
     const controller = new AbortController();
-    setLoading(true);
-    setBookingError("");
-    setBookingSuccess("");
-    setShowReport(false);
-    setReportMsg("");
+
     apiFetch<EquipmentDetailResponse>(`/api/equipment/${equipmentId}`, {
       signal: controller.signal,
     })
-      .then((data) => setDetail(data))
+      .then((data) => {
+        if (!cancelled) {
+          setDetail(data);
+          setBookingError("");
+          setBookingSuccess("");
+          setShowReport(false);
+          setReportMsg("");
+        }
+      })
       .catch((err) => {
-        if ((err as { name?: string })?.name !== "AbortError") {
+        if (!cancelled && (err as { name?: string })?.name !== "AbortError") {
           setDetail(null);
         }
       })
-      .finally(() => setLoading(false));
-
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
     return () => {
+      cancelled = true;
       controller.abort();
-      window.removeEventListener("keydown", onKeyDown);
     };
-  }, [equipmentId, onClose]);
+  }, [equipmentId]);
 
   if (!equipmentId) return null;
 
-  const eq = detail?.equipment;
+  const activeDetail = detail?.equipment.id === equipmentId ? detail : null;
+  const eq = activeDetail?.equipment;
   const unavailableDates = new Set([
-    ...(detail?.blocked_dates.map((b) => b.blocked_date) || []),
-    ...(detail?.booked_dates.map((b) => b.booking_date) || []),
+    ...(activeDetail?.blocked_dates.map((b) => b.blocked_date) || []),
+    ...(activeDetail?.booked_dates.map((b) => b.booking_date) || []),
   ]);
   const isSelectedDateUnavailable = unavailableDates.has(bookingDate);
 
@@ -163,13 +168,15 @@ export function EquipmentModal({
   };
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="equipment-modal-title"
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-    >
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-4xl max-h-[92vh] overflow-y-auto shadow-lg">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="equipment-modal-title"
+        tabIndex={-1}
+        className="bg-white border border-slate-200 rounded-xl w-full max-w-4xl max-h-[92vh] overflow-y-auto shadow-lg focus:outline-none"
+      >
         <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
           <div className="min-w-0">
             <p className="text-xs text-slate-600">
@@ -219,7 +226,7 @@ export function EquipmentModal({
                   {eq.village}, {eq.town}, {eq.district}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Star className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
+                  <Star className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
                   <span className="tabular-nums font-medium">{eq.rating_avg.toFixed(1)}</span> ({eq.total_reviews} reviews)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
@@ -254,7 +261,7 @@ export function EquipmentModal({
 
               <div>
                 <h3 className="text-sm font-semibold text-slate-900 mb-2">
-                  Farmer Reviews ({detail?.reviews.length || 0})
+                  Farmer Reviews ({activeDetail?.reviews.length || 0})
                 </h3>
                 {detail?.reviews.length === 0 ? (
                   <p className="text-xs text-slate-600">No farmer reviews submitted yet.</p>
@@ -278,6 +285,8 @@ export function EquipmentModal({
               <div className="pt-2">
                 <button
                   type="button"
+                  aria-expanded={showReport}
+                  aria-controls="equipment-report-form"
                   onClick={() => setShowReport((prev) => !prev)}
                   className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-red-700 cursor-pointer"
                 >
@@ -290,7 +299,11 @@ export function EquipmentModal({
                   </p>
                 )}
                 {showReport && (
-                  <form onSubmit={handleReportSubmit} className="mt-3 p-3 border border-slate-200 rounded-lg space-y-2">
+                  <form
+                    id="equipment-report-form"
+                    onSubmit={handleReportSubmit}
+                    className="mt-3 p-3 border border-slate-200 rounded-lg space-y-2"
+                  >
                     <label htmlFor="report-reason" className="block text-xs font-medium text-slate-700">
                       Issue Reason
                     </label>
@@ -347,7 +360,7 @@ export function EquipmentModal({
                 {unavailableDates.size > 0 && (
                   <div className="p-3 rounded-lg bg-white border border-slate-200">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 mb-1">
-                      <Calendar className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
+                      <Calendar className="w-3.5 h-3.5 text-amber-700" aria-hidden="true" />
                       <span>Booked or Blocked Dates</span>
                     </div>
                     <p className="text-xs font-mono tabular-nums text-slate-700">
@@ -367,11 +380,19 @@ export function EquipmentModal({
                       required
                       min={new Date().toISOString().slice(0, 10)}
                       value={bookingDate}
+                      aria-invalid={isSelectedDateUnavailable || Boolean(bookingError)}
+                      aria-describedby={
+                        isSelectedDateUnavailable
+                          ? "booking-date-error"
+                          : bookingError
+                          ? "equipment-booking-error"
+                          : undefined
+                      }
                       onChange={(e) => setBookingDate(e.target.value)}
                       className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-mono tabular-nums"
                     />
                     {isSelectedDateUnavailable && (
-                      <p role="alert" className="text-xs text-red-700 mt-1">
+                      <p id="booking-date-error" role="alert" className="text-xs text-red-700 mt-1">
                         This date already has an active reservation or maintenance block.
                       </p>
                     )}
@@ -452,7 +473,11 @@ export function EquipmentModal({
                   </div>
 
                   {bookingError && (
-                    <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2 text-xs text-red-700">
+                    <div
+                      id="equipment-booking-error"
+                      role="alert"
+                      className="p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2 text-xs text-red-700"
+                    >
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                       <span>{bookingError}</span>
                     </div>

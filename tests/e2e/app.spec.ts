@@ -111,4 +111,81 @@ test.describe("FarmShare AI End-to-End Workflows", () => {
     await expect(page.getByText(/Platform Governance Console/i)).toBeVisible();
     await expect(page.getByText(/Farmers/i).first()).toBeVisible();
   });
+
+  test("Keyboard-only navigation, skip link, List view, modal focus trap, and Escape focus restore", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: /Inspect & Book/i }).first()).toBeVisible();
+
+    // 1. First Tab reaches Skip to main content link; Enter moves focus to #main
+    await page.keyboard.press("Tab");
+    const skipFocused = await page.evaluate(() => document.activeElement?.textContent?.trim());
+    expect(skipFocused).toBe("Skip to main content");
+
+    await page.keyboard.press("Enter");
+    const mainId = await page.evaluate(() => document.activeElement?.id);
+    expect(mainId).toBe("main");
+
+    // 2. Tab to "List view" button and activate it with Enter
+    let reachedListView = false;
+    for (let i = 0; i < 35; i++) {
+      await page.keyboard.press("Tab");
+      const text = await page.evaluate(() => document.activeElement?.textContent?.trim());
+      if (text === "List view") {
+        reachedListView = true;
+        break;
+      }
+    }
+    expect(reachedListView).toBe(true);
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("button", { name: "List view" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("list", { name: "Agricultural equipment list view" })).toBeVisible();
+
+    // 3. Tab to the first "Inspect & Book" button and open EquipmentModal via Enter
+    let reachedInspect = false;
+    for (let i = 0; i < 40; i++) {
+      await page.keyboard.press("Tab");
+      const isInspect = await page.evaluate(() => {
+        const el = document.activeElement;
+        return Boolean(el?.tagName === "BUTTON" && el.textContent?.trim() === "Inspect & Book");
+      });
+      if (isInspect) {
+        reachedInspect = true;
+        await page.evaluate(() => {
+          document.activeElement?.setAttribute("data-e2e-trigger", "true");
+        });
+        break;
+      }
+    }
+    expect(reachedInspect).toBe(true);
+
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(page.getByLabel("Select Required Date")).toBeVisible();
+
+    // 4. Verify focus is trapped inside the dialog across Tab and Shift+Tab
+    for (let i = 0; i < 12; i++) {
+      await page.keyboard.press("Tab");
+      const insideDialog = await page.evaluate(() =>
+        Boolean(document.activeElement?.closest('[role="dialog"]'))
+      );
+      expect(insideDialog).toBe(true);
+    }
+
+    await page.keyboard.press("Shift+Tab");
+    const stillInsideShiftTab = await page.evaluate(() =>
+      Boolean(document.activeElement?.closest('[role="dialog"]'))
+    );
+    expect(stillInsideShiftTab).toBe(true);
+
+    // 5. Escape closes dialog and restores focus to the triggering "Inspect & Book" button
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    const restoredToTrigger = await page.evaluate(
+      () => document.activeElement?.getAttribute("data-e2e-trigger") === "true"
+    );
+    expect(restoredToTrigger).toBe(true);
+  });
 });

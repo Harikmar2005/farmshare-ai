@@ -1,0 +1,106 @@
+import { Check, X as XIcon } from "lucide-react";
+import type { BookingRecord } from "../../types.ts";
+
+export interface BookingTableProps {
+  bookings: BookingRecord[];
+  showOwner?: boolean;
+}
+
+export function BookingTable({ bookings, showOwner = true }: BookingTableProps) {
+  if (bookings.length === 0) {
+    return <p className="text-xs text-slate-600">No bookings recorded yet.</p>;
+  }
+
+  return (
+    <table className="w-full text-left text-xs">
+      <thead className="border-b border-slate-200 text-slate-600">
+        <tr>
+          <th className="py-2 pr-4 font-medium">Equipment</th>
+          <th className="py-2 pr-4 font-medium">Farmer</th>
+          {showOwner && <th className="py-2 pr-4 font-medium">Owner</th>}
+          <th className="py-2 pr-4 font-medium">Date</th>
+          <th className="py-2 pr-4 font-medium text-right">Total</th>
+          <th className="py-2 text-right font-medium">Status</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-slate-100">
+        {bookings.map((b) => (
+          <tr key={b.id}>
+            <td className="py-3 pr-4 font-semibold text-slate-900">{b.equipment_name}</td>
+            <td className="py-3 pr-4 text-slate-600">{b.farmer_name}</td>
+            {showOwner && <td className="py-3 pr-4 text-slate-600">{b.owner_name}</td>}
+            <td className="py-3 pr-4 font-mono tabular-nums">{b.booking_date}</td>
+            <td className="py-3 pr-4 text-right font-mono tabular-nums">
+              ₹{b.total_price.toLocaleString("en-IN")}
+            </td>
+            <td className="py-3 text-right font-medium">{b.status}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+export interface OwnerBookingListProps {
+  bookings: BookingRecord[];
+  onDecision: (bookingId: number, status: "Accepted" | "Rejected" | "Completed") => void;
+}
+
+export function OwnerBookingList({ bookings, onDecision }: OwnerBookingListProps) {
+  if (bookings.length === 0) {
+    return <p className="text-xs text-slate-600">No booking requests yet.</p>;
+  }
+
+  return (
+    <div className="divide-y divide-slate-100 max-h-72 overflow-y-auto">
+      {bookings.map((b) => (
+        <div key={b.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-semibold text-slate-900">{b.equipment_name}</div>
+            <div className="text-xs text-slate-600">
+              Farmer: {b.farmer_name} ·{" "}
+              <span className="font-mono tabular-nums">
+                {b.booking_date} · {b.duration_value} {b.duration_type} · ₹
+                {b.total_price.toLocaleString("en-IN")}
+              </span>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-slate-600">{b.status}</span>
+            {b.status === "Pending" && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onDecision(b.id, "Accepted")}
+                  className="p-1.5 bg-[#DCFCE7] text-[#14532D] rounded-md cursor-pointer"
+                  title="Accept Request"
+                  aria-label={`Accept booking request for ${b.equipment_name}`}
+                >
+                  <Check className="w-4 h-4" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onDecision(b.id, "Rejected")}
+                  className="p-1.5 bg-red-50 text-red-700 rounded-md cursor-pointer"
+                  title="Reject Request"
+                  aria-label={`Reject booking request for ${b.equipment_name}`}
+                >
+                  <XIcon className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </>
+            )}
+            {b.status === "Accepted" && (
+              <button
+                type="button"
+                onClick={() => onDecision(b.id, "Completed")}
+                className="px-2.5 py-1 bg-slate-900 text-white text-xs font-medium rounded-md cursor-pointer"
+              >
+                Mark Completed
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

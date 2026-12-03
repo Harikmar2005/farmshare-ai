@@ -8,13 +8,13 @@ const IMG_DRONE = "/src/assets/images/equip_drone_sprayer_1796303239850.jpg";
 const IMG_IRRIGATION = "/src/assets/images/equip_solar_irrigation_1796303239741.jpg";
 const IMG_TILLER = "/src/assets/images/equip_tiller_transplanter_1796303240084.jpg";
 
-export function seedDatabase(): void {
+export async function seedDatabase(): Promise<void> {
   const existingUsers = db.prepare("SELECT COUNT(*) AS count FROM users").get() as { count: number };
   if (existingUsers.count > 0) {
     return;
   }
 
-  const demoHash = hashPassword(crypto.randomBytes(24).toString("hex"));
+  const demoHash = await hashPassword(crypto.randomBytes(24).toString("hex"));
 
   const insertUser = db.prepare(
     `INSERT INTO users (full_name, email, phone, password_hash, role, language_pref, is_demo)

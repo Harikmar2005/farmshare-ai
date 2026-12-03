@@ -17,6 +17,29 @@ const authRateLimiter = createRateLimiter({
   keyPrefix: "auth",
 });
 
+const loginRateLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  maxRequests: 5,
+  keyPrefix: "auth-login",
+  keyGenerator: (req) => {
+    const ip = req.ip || req.socket.remoteAddress || "unknown";
+    const email =
+      typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+    return `${ip}:${email}`;
+  },
+});
+
+export function isDemoLoginEnabled(): boolean {
+  const flag = process.env.ENABLE_DEMO_LOGIN?.trim().toLowerCase();
+  if (flag === "true") return true;
+  if (flag === "false") return false;
+  return process.env.NODE_ENV !== "production";
+}
+
+export function isDemoAdminEnabled(): boolean {
+  return process.env.ENABLE_DEMO_ADMIN?.trim().toLowerCase() === "true";
+}
+
 export function buildUserResponse(userId: number) {
   const user = db
     .prepare(
@@ -49,6 +72,10 @@ export function createAuthRouter(): Router {
   router.get(
     "/demo-accounts",
     asyncHandler((_req, res) => {
+      if (!isDemoLoginEnabled()) {
+        throw new AppError(404, "Demo accounts are disabled.", "DEMO_DISABLED");
+      }
+      const allowAdmin = isDemoAdminEnabled();
       const accounts = db
         .prepare(
           `SELECT u.id, u.full_name, u.email, u.role, u.is_demo,
@@ -57,7 +84,7 @@ export function createAuthRouter(): Router {
            FROM users u
            LEFT JOIN farmer_profiles fp ON fp.user_id = u.id
            LEFT JOIN owner_profiles op ON op.user_id = u.id
-           WHERE u.is_demo = 1 AND u.is_active = 1
+           WHERE u.is_demo = 1 AND u.is_active = 1 ${allowAdmin ? "" : "AND u.role != 'admin'"}
            ORDER BY u.role, u.id`
         )
         .all();
@@ -69,7 +96,7 @@ export function createAuthRouter(): Router {
     "/register",
     authRateLimiter,
     validateBody(registerSchema),
-    asyncHandler((req, res) => {
+    asyncHandler(async (req, res) => {
       const {
         full_name,
         email,
@@ -91,7 +118,7 @@ export function createAuthRouter(): Router {
       }
 
       const coords = DISTRICT_COORDS[district] || DISTRICT_COORDS.Thanjavur;
-      const hash = hashPassword(password);
+      const hash = await hashPassword(password);
 
       const createTx = db.transaction(() => {
         const info = db
@@ -153,9 +180,9 @@ export function createAuthRouter(): Router {
 
   router.post(
     "/login",
-    authRateLimiter,
+    loginRateLimiter,
     validateBody(loginSchema),
-    asyncHandler((req, res) => {
+    asyncHandler(async (req, res) => {
       const { email, password } = req.body;
       const normalizedEmail = email.toLowerCase();
 
@@ -163,7 +190,7 @@ export function createAuthRouter(): Router {
         .prepare("SELECT * FROM users WHERE email = ?")
         .get(normalizedEmail) as UserRow | undefined;
 
-      if (!row || !verifyPassword(password, row.password_hash)) {
+      if (!row || !(await verifyPassword(password, row.password_hash))) {
         throw new AppError(401, "Invalid email or password.", "INVALID_CREDENTIALS");
       }
       if (!row.is_active) {
@@ -185,6 +212,10 @@ export function createAuthRouter(): Router {
     authRateLimiter,
     validateBody(demoLoginSchema),
     asyncHandler((req, res) => {
+      if (!isDemoLoginEnabled()) {
+        throw new AppError(404, "Demo login is disabled.", "DEMO_DISABLED");
+      }
+
       const { userId } = req.body;
       const row = db
         .prepare(
@@ -194,6 +225,9 @@ export function createAuthRouter(): Router {
 
       if (!row) {
         throw new AppError(404, "Demo account not found.", "DEMO_NOT_FOUND");
+      }
+      if (row.role === "admin" && !isDemoAdminEnabled()) {
+        throw new AppError(403, "Demo admin sign-in is disabled.", "DEMO_ADMIN_DISABLED");
       }
       if (!row.is_active) {
         throw new AppError(403, "Account deactivated.", "ACCOUNT_INACTIVE");

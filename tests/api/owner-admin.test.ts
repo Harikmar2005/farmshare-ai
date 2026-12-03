@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import request from "supertest";
-import { getTestApp, getDemoUserId } from "./testApp.ts";
+import { getTestApp, getDemoUserId, getDemoUserToken } from "./testApp.ts";
 
 describe("Owner Overview, Admin Governance, and Notifications", () => {
   const app = getTestApp();
@@ -11,12 +11,11 @@ describe("Owner Overview, Admin Governance, and Notifications", () => {
 
   beforeAll(async () => {
     adminId = getDemoUserId("admin", 0);
-    const [aRes, fRes, oRes] = await Promise.all([
-      request(app).post("/api/auth/demo-login").send({ userId: adminId }),
+    adminToken = getDemoUserToken("admin", 0);
+    const [fRes, oRes] = await Promise.all([
       request(app).post("/api/auth/demo-login").send({ userId: getDemoUserId("farmer", 0) }),
       request(app).post("/api/auth/demo-login").send({ userId: getDemoUserId("owner", 0) }),
     ]);
-    adminToken = aRes.body.token;
     farmerToken = fRes.body.token;
     ownerToken = oRes.body.token;
   });

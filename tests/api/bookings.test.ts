@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import request from "supertest";
-import { getTestApp, getDemoUserId } from "./testApp.ts";
+import { getTestApp, getDemoUserId, getDemoUserToken } from "./testApp.ts";
 
 describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
   const app = getTestApp();
@@ -181,10 +181,7 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
     expect(badBookingId.status).toBe(400);
 
     // Admin cannot self-book equipment they own
-    const adminLogin = await request(app)
-      .post("/api/auth/demo-login")
-      .send({ userId: getDemoUserId("admin", 0) });
-    const adminToken = adminLogin.body.token as string;
+    const adminToken = getDemoUserToken("admin", 0);
     const adminEquip = await request(app)
       .post("/api/equipment")
       .set("Authorization", `Bearer ${adminToken}`)

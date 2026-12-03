@@ -159,14 +159,17 @@ export function initSchema(): void {
 
     CREATE INDEX IF NOT EXISTS idx_equipment_category ON equipment(category_id);
     CREATE INDEX IF NOT EXISTS idx_equipment_district ON equipment(district);
+    CREATE INDEX IF NOT EXISTS idx_equipment_status_cat ON equipment(status, category_id);
     CREATE INDEX IF NOT EXISTS idx_equipment_status_dist_cat ON equipment(status, district, category_id);
     CREATE INDEX IF NOT EXISTS idx_equipment_owner ON equipment(owner_id);
-    CREATE INDEX IF NOT EXISTS idx_bookings_equipment_date ON bookings(equipment_id, booking_date);
+    CREATE INDEX IF NOT EXISTS idx_avail_equip_date ON equipment_availability(equipment_id, blocked_date);
+    CREATE INDEX IF NOT EXISTS idx_bookings_equip_date_status ON bookings(equipment_id, booking_date, status);
     CREATE INDEX IF NOT EXISTS idx_bookings_status_date ON bookings(status, booking_date);
     CREATE INDEX IF NOT EXISTS idx_bookings_farmer ON bookings(farmer_id);
     CREATE INDEX IF NOT EXISTS idx_bookings_owner ON bookings(owner_id);
     CREATE INDEX IF NOT EXISTS idx_users_role_active ON users(role, is_active);
     CREATE INDEX IF NOT EXISTS idx_reviews_equipment ON reviews(equipment_id);
+    CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
     CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read);
   `);
 }

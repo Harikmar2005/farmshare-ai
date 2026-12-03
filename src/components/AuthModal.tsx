@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X, ShieldCheck, User, Tractor } from "lucide-react";
 import { apiFetch, setAuthToken } from "../lib/api.ts";
+import { useFocusTrap } from "../lib/useFocusTrap.ts";
 import type { DemoAccountSummary, UserAccount } from "../types.ts";
 
 interface AuthModalProps {
@@ -40,22 +41,28 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
   const [acres, setAcres] = useState("2.5");
   const [crops, setCrops] = useState("Paddy, Black Gram");
   const [businessName, setBusinessName] = useState("");
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useFocusTrap(isOpen, dialogRef, onClose);
 
   useEffect(() => {
     if (!isOpen) return;
-    setError("");
+    let cancelled = false;
     apiFetch<{ accounts: DemoAccountSummary[] }>("/api/auth/demo-accounts", {
       dedupeKey: "demo-accounts",
     })
-      .then((res) => setDemoAccounts(res.accounts))
+      .then((res) => {
+        if (!cancelled) {
+          setDemoAccounts(res.accounts);
+          setError("");
+        }
+      })
       .catch(() => {});
 
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+    return () => {
+      cancelled = true;
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
@@ -145,13 +152,15 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
   const demoAdmins = demoAccounts.filter((a) => a.role === "admin");
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="auth-modal-title"
-      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
-    >
-      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-lg">
+    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="auth-modal-title"
+        tabIndex={-1}
+        className="bg-white border border-slate-200 rounded-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-lg focus:outline-none"
+      >
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
           <div>
             <h2 id="auth-modal-title" className="text-lg font-semibold text-slate-900">
@@ -178,9 +187,11 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
             className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg w-fit"
           >
             <button
+              id="auth-tab-demo"
               type="button"
               role="tab"
               aria-selected={tab === "demo"}
+              aria-controls="auth-tabpanel"
               onClick={() => setTab("demo")}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                 tab === "demo"
@@ -191,9 +202,11 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
               Demo Accounts
             </button>
             <button
+              id="auth-tab-login"
               type="button"
               role="tab"
               aria-selected={tab === "login"}
+              aria-controls="auth-tabpanel"
               onClick={() => setTab("login")}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                 tab === "login"
@@ -204,9 +217,11 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
               Email Sign In
             </button>
             <button
+              id="auth-tab-register"
               type="button"
               role="tab"
               aria-selected={tab === "register"}
+              aria-controls="auth-tabpanel"
               onClick={() => setTab("register")}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors cursor-pointer whitespace-nowrap ${
                 tab === "register"
@@ -220,12 +235,16 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
         </div>
 
         {error && (
-          <div role="alert" className="mx-6 mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+          <div
+            id="auth-modal-error"
+            role="alert"
+            className="mx-6 mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"
+          >
             {error}
           </div>
         )}
 
-        <div className="p-6">
+        <div id="auth-tabpanel" role="tabpanel" aria-labelledby={`auth-tab-${tab}`} className="p-6">
           {tab === "demo" && (
             <div className="space-y-5">
               <p className="text-xs text-slate-600">
@@ -313,6 +332,8 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
                   id="auth-login-email"
                   type="email"
                   required
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? "auth-modal-error" : undefined}
                   value={loginEmail}
                   onChange={(e) => setLoginEmail(e.target.value)}
                   placeholder="farmer@example.com"
@@ -327,6 +348,8 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
                   id="auth-login-password"
                   type="password"
                   required
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? "auth-modal-error" : undefined}
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
                   placeholder="Enter your password"
@@ -414,6 +437,8 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
                     id="auth-reg-email"
                     type="email"
                     required
+                    aria-invalid={Boolean(error)}
+                    aria-describedby={error ? "auth-modal-error" : undefined}
                     value={regEmail}
                     onChange={(e) => setRegEmail(e.target.value)}
                     placeholder="you@example.com"
@@ -429,6 +454,8 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
                     type="password"
                     required
                     minLength={8}
+                    aria-invalid={Boolean(error)}
+                    aria-describedby={error ? "auth-modal-error" : undefined}
                     value={regPassword}
                     onChange={(e) => setRegPassword(e.target.value)}
                     placeholder="e.g., Harvest2025"

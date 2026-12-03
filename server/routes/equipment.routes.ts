@@ -3,7 +3,7 @@ import fs from "fs";
 import path from "path";
 import { Router } from "express";
 import multer from "multer";
-import { db, DISTRICT_COORDS, haversineKm } from "../db.ts";
+import { db, DISTRICT_COORDS } from "../db.ts";
 import { requireAuth, requireRole, optionalAuth, type AuthenticatedRequest } from "../auth.ts";
 import { AppError, asyncHandler, validateBody } from "../middleware/errorHandler.ts";
 import { detectImageSignature } from "../middleware/security.ts";

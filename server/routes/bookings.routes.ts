@@ -316,10 +316,10 @@ export function createBookingsRouter(): Router {
       if (booking.farmer_id !== req.user!.id) {
         throw new AppError(403, "You can only review your own bookings.", "FORBIDDEN");
       }
-      if (!["Completed", "Accepted"].includes(booking.status)) {
+      if (booking.status !== "Completed") {
         throw new AppError(
           400,
-          "You can only review accepted or completed bookings.",
+          "You can only review completed bookings.",
           "INVALID_REVIEW_STATE"
         );
       }

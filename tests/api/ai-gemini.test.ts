@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import "./testApp.ts";
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
+import { ensureTestSeeded } from "./testApp.ts";
 
 const mockGenerateContent = vi.fn();
 
@@ -23,6 +23,10 @@ import { recommendEquipment, getActivityPlan, processFarmVoiceQuery } from "../.
 
 describe("Gemini AI Integration, Schema Validation, and Fallback Resilience", () => {
   const prevKey = process.env.GEMINI_API_KEY;
+
+  beforeAll(async () => {
+    await ensureTestSeeded();
+  });
 
   beforeEach(() => {
     process.env.GEMINI_API_KEY = "test-gemini-integration-key-1234";

@@ -40,6 +40,8 @@ npm start
 - `FARMSHARE_DB_PATH` — Optional SQLite path override (defaults to `./farmshare.db`; isolated in `os.tmpdir()` during tests).
 - `JWT_SECRET` — **Mandatory in `NODE_ENV=production` (minimum 32 characters)**; auto-generates an ephemeral secret only in local development/test.
 - `ALLOWED_ORIGINS` — Optional comma-separated list of trusted CORS origins.
+- `ENABLE_DEMO_LOGIN` — Set to `"true"` to enable `GET /api/auth/demo-accounts` and `POST /api/auth/demo-login` (defaults to enabled only when `NODE_ENV !== "production"`; returns `404` when disabled).
+- `ENABLE_DEMO_ADMIN` — Set to `"true"` to allow `demo-login` (and demo account listing) for seeded admin accounts (disabled by default even in development).
 - `ADMIN_PASSCODE` — Optional passcode for platform admin setup.
 
 ---
@@ -47,18 +49,10 @@ npm start
 ## Automated Testing & Coverage
 ```bash
 npm run lint           # TypeScript strict type-check
+npm run lint:eslint    # ESLint + typescript-eslint + React Hooks rules
 npm test               # Vitest + Supertest API & React component tests
 npm run test:coverage  # V8 coverage report across server/
 npm run test:e2e       # Playwright Chromium end-to-end tests
-```
-
----
-
-## FastAPI + SQLAlchemy Reference Implementation (`backend/`)
-> **Runtime Note:** Express + TypeScript (`server.ts` + `server/`) is the primary, live full-stack runtime for FarmShare AI. The `backend/` directory is preserved and documented strictly as a FastAPI + SQLAlchemy reference implementation for Python or PostgreSQL deployments:
-```bash
-pip install -r requirements.txt
-uvicorn backend.main:app --reload --port 8000
 ```
 
 ---

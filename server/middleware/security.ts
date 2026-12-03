@@ -22,14 +22,35 @@ function getAllowedOrigins(): Set<string> {
   return origins;
 }
 
-export const helmetMiddleware: RequestHandler = helmet({
-  frameguard: false,
-  contentSecurityPolicy: false,
-  crossOriginResourcePolicy: { policy: "cross-origin" },
-  crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
-  referrerPolicy: { policy: "strict-origin-when-cross-origin" },
-  hsts: { maxAge: 31536000, includeSubDomains: true },
-});
+function buildHelmet(isProduction: boolean): RequestHandler {
+  return helmet({
+    frameguard: false,
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        imgSrc: ["'self'", "data:", "blob:", "https://*.tile.openstreetmap.org"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
+        connectSrc: isProduction ? ["'self'"] : ["'self'", "ws:", "wss:"],
+        scriptSrc: isProduction ? ["'self'"] : ["'self'", "'unsafe-inline'"],
+        frameAncestors: null,
+        upgradeInsecureRequests: isProduction ? [] : null,
+      },
+    },
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+    crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
+    referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+    hsts: { maxAge: 31536000, includeSubDomains: true },
+  });
+}
+
+const prodHelmet = buildHelmet(true);
+const devHelmet = buildHelmet(false);
+
+export const helmetMiddleware: RequestHandler = (req, res, next) => {
+  const activeHelmet = process.env.NODE_ENV === "production" ? prodHelmet : devHelmet;
+  activeHelmet(req, res, next);
+};
 
 export function securityHeadersMiddleware(
   _req: Request,
@@ -79,8 +100,21 @@ export function createRateLimiter(options: {
   windowMs: number;
   maxRequests: number;
   keyPrefix: string;
+  keyGenerator?: (req: Request) => string;
 }): RequestHandler {
   const store = new Map<string, RateBucket>();
+
+  const pruneExpired = (now: number) => {
+    for (const [k, bucket] of store.entries()) {
+      if (bucket.resetAt <= now) {
+        store.delete(k);
+      }
+    }
+  };
+
+  const cleanupMs = Math.max(5_000, Math.min(options.windowMs, 60_000));
+  const timer = setInterval(() => pruneExpired(Date.now()), cleanupMs);
+  timer.unref();
 
   return (req: Request, res: Response, next: NextFunction) => {
     if (process.env.DISABLE_RATE_LIMIT === "true") {
@@ -89,8 +123,14 @@ export function createRateLimiter(options: {
     }
 
     const now = Date.now();
-    const clientIp = req.ip || req.socket.remoteAddress || "unknown";
-    const key = `${options.keyPrefix}:${clientIp}`;
+    if (store.size > 1000) {
+      pruneExpired(now);
+    }
+
+    const clientKey = options.keyGenerator
+      ? options.keyGenerator(req)
+      : req.ip || req.socket.remoteAddress || "unknown";
+    const key = `${options.keyPrefix}:${clientKey}`;
 
     const existing = store.get(key);
     if (!existing || existing.resetAt <= now) {
