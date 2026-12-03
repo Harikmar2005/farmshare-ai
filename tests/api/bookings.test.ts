@@ -133,12 +133,12 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
       .send({ status: "Cancelled" });
     expect(postComplete.status).toBe(409);
 
-    // Farmer2 (not booking owner) cannot review this booking
+    // Farmer2 (not booking owner) cannot review this booking (IDOR -> 403)
     const unauthorizedReview = await request(app)
       .post("/api/reviews")
       .set("Authorization", `Bearer ${farmer2Token}`)
       .send({ booking_id: bookingId, rating: 1, comment: "Not my booking" });
-    expect(unauthorizedReview.status).toBe(404);
+    expect(unauthorizedReview.status).toBe(403);
 
     // Farmer1 can submit review once, second attempt returns 409
     const rev1 = await request(app)
@@ -152,6 +152,65 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
       .set("Authorization", `Bearer ${farmer1Token}`)
       .send({ booking_id: bookingId, rating: 4, comment: "Duplicate attempt" });
     expect(rev2.status).toBe(409);
+
+    // IDOR check on GET /api/bookings/:id
+    const ownGet = await request(app)
+      .get(`/api/bookings/${bookingId}`)
+      .set("Authorization", `Bearer ${farmer1Token}`);
+    expect(ownGet.status).toBe(200);
+
+    const ownerGet = await request(app)
+      .get(`/api/bookings/${bookingId}`)
+      .set("Authorization", `Bearer ${owner1Token}`);
+    expect(ownerGet.status).toBe(200);
+
+    const idorFarmer = await request(app)
+      .get(`/api/bookings/${bookingId}`)
+      .set("Authorization", `Bearer ${farmer2Token}`);
+    expect(idorFarmer.status).toBe(403);
+
+    const idorOwner = await request(app)
+      .get(`/api/bookings/${bookingId}`)
+      .set("Authorization", `Bearer ${owner2Token}`);
+    expect(idorOwner.status).toBe(403);
+
+    const badBookingId = await request(app)
+      .patch("/api/bookings/not-an-id/status")
+      .set("Authorization", `Bearer ${owner1Token}`)
+      .send({ status: "Accepted" });
+    expect(badBookingId.status).toBe(400);
+
+    // Admin cannot self-book equipment they own
+    const adminLogin = await request(app)
+      .post("/api/auth/demo-login")
+      .send({ userId: getDemoUserId("admin", 0) });
+    const adminToken = adminLogin.body.token as string;
+    const adminEquip = await request(app)
+      .post("/api/equipment")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        category_id: 1,
+        name: "Admin Test Cultivator",
+        description: "Test implement for self-booking rule validation.",
+        price_per_hour: 400,
+        price_per_day: 2500,
+        district: "Thanjavur",
+      });
+    expect(adminEquip.status).toBe(201);
+    const selfBook = await request(app)
+      .post("/api/bookings")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        equipment_id: adminEquip.body.id,
+        booking_date: "2027-09-01",
+        duration_type: "days",
+        duration_value: 1,
+      });
+    expect(selfBook.status).toBe(400);
+    expect(selfBook.body.code).toBe("SELF_BOOKING_NOT_ALLOWED");
+    await request(app)
+      .delete(`/api/equipment/${adminEquip.body.id}`)
+      .set("Authorization", `Bearer ${adminToken}`);
 
     // Farmer can report a listing
     const repRes = await request(app)

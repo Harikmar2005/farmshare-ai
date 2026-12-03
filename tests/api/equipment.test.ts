@@ -43,6 +43,18 @@ describe("Equipment Catalog, Filtering, Pagination, and Owner CRUD", () => {
     const searchRes = await request(app).get("/api/equipment?search=solar&district=Coimbatore");
     expect(searchRes.status).toBe(200);
     expect(searchRes.body.equipment.some((e: { name: string }) => e.name.includes("Solar"))).toBe(true);
+
+    // Verify SQL-level Haversine distance ordering across pagination
+    const nearCoimbatore = await request(app).get(
+      "/api/equipment?nearDistrict=Coimbatore&sort=distance&page=1&limit=10"
+    );
+    expect(nearCoimbatore.status).toBe(200);
+    expect(nearCoimbatore.body.equipment[0].district).toBe("Coimbatore");
+    for (let i = 1; i < nearCoimbatore.body.equipment.length; i++) {
+      expect(nearCoimbatore.body.equipment[i].distance_km).toBeGreaterThanOrEqual(
+        nearCoimbatore.body.equipment[i - 1].distance_km
+      );
+    }
   });
 
   it("validates equipment detail IDs and returns availability + reviews", async () => {
@@ -110,6 +122,12 @@ describe("Equipment Catalog, Filtering, Pagination, and Owner CRUD", () => {
       .send({ price_per_hour: 340, is_available: true });
     expect(ownEdit.status).toBe(200);
 
+    const badPut = await request(app)
+      .put("/api/equipment/invalid-id")
+      .set("Authorization", `Bearer ${owner1Token}`)
+      .send({ price_per_hour: 300 });
+    expect(badPut.status).toBe(400);
+
     const blockRes = await request(app)
       .post(`/api/equipment/${createdEquipId}/availability`)
       .set("Authorization", `Bearer ${owner1Token}`)
@@ -121,6 +139,25 @@ describe("Equipment Catalog, Filtering, Pagination, and Owner CRUD", () => {
       .set("Authorization", `Bearer ${owner1Token}`)
       .send({ blocked_date: "2027-02-15", unblock: true });
     expect(unblockRes.status).toBe(200);
+
+    // Paused equipment is hidden from farmers/public on GET /:id but visible to its owner
+    const adminLogin = await request(app)
+      .post("/api/auth/demo-login")
+      .send({ userId: getDemoUserId("admin", 0) });
+    await request(app)
+      .patch(`/api/admin/equipment/${createdEquipId}/status`)
+      .set("Authorization", `Bearer ${adminLogin.body.token}`)
+      .send({ status: "paused" });
+
+    const farmerHidden = await request(app)
+      .get(`/api/equipment/${createdEquipId}`)
+      .set("Authorization", `Bearer ${farmerToken}`);
+    expect(farmerHidden.status).toBe(404);
+
+    const ownerVisible = await request(app)
+      .get(`/api/equipment/${createdEquipId}`)
+      .set("Authorization", `Bearer ${owner1Token}`);
+    expect(ownerVisible.status).toBe(200);
 
     const delRes = await request(app)
       .delete(`/api/equipment/${createdEquipId}`)

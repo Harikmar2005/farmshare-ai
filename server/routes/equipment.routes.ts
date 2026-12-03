@@ -76,6 +76,7 @@ export function createEquipmentRouter(): Router {
 
       const page = Math.max(1, Math.floor(Number(req.query.page || 1)));
       const limit = Math.min(100, Math.max(1, Math.floor(Number(req.query.limit || 50))));
+      const offset = (page - 1) * limit;
 
       const refCoord = DISTRICT_COORDS[nearDistrict] || DISTRICT_COORDS.Thanjavur;
 
@@ -97,6 +98,34 @@ export function createEquipmentRouter(): Router {
       if (availableOnly) {
         conditions.push("e.is_available = 1");
       }
+      if (search) {
+        const likeTerm = `%${search}%`;
+        conditions.push(
+          `(LOWER(e.name) LIKE ? OR LOWER(e.tamil_name) LIKE ? OR LOWER(e.description) LIKE ? OR LOWER(c.name) LIKE ? OR LOWER(e.district) LIKE ? OR LOWER(e.town) LIKE ? OR LOWER(e.village) LIKE ? OR LOWER(e.suitable_crops_json) LIKE ?)`
+        );
+        params.push(likeTerm, likeTerm, likeTerm, likeTerm, likeTerm, likeTerm, likeTerm, likeTerm);
+      }
+
+      const whereSql = conditions.join(" AND ");
+
+      const countRow = db
+        .prepare(
+          `SELECT COUNT(*) AS total
+           FROM equipment e
+           JOIN equipment_categories c ON c.id = e.category_id
+           JOIN users u ON u.id = e.owner_id
+           WHERE ${whereSql}`
+        )
+        .get(...params) as { total: number };
+
+      let orderSql = "distance_km ASC, e.id ASC";
+      if (sort === "price_asc") {
+        orderSql = "e.price_per_hour ASC, distance_km ASC";
+      } else if (sort === "price_desc") {
+        orderSql = "e.price_per_hour DESC, distance_km ASC";
+      } else if (sort === "rating") {
+        orderSql = "rating_avg DESC, distance_km ASC";
+      }
 
       const rows = db
         .prepare(
@@ -105,57 +134,35 @@ export function createEquipmentRouter(): Router {
                   COALESCE(op.business_name, u.full_name) AS business_name,
                   COALESCE(op.verification_status, 'pending') AS verification_status,
                   COALESCE(op.rating_avg, 4.7) AS rating_avg,
-                  COALESCE(op.total_reviews, 0) AS total_reviews
+                  COALESCE(op.total_reviews, 0) AS total_reviews,
+                  haversine_km(?, ?, e.latitude, e.longitude) AS distance_km
            FROM equipment e
            JOIN equipment_categories c ON c.id = e.category_id
            JOIN users u ON u.id = e.owner_id
            LEFT JOIN owner_profiles op ON op.user_id = e.owner_id
-           WHERE ${conditions.join(" AND ")}`
+           WHERE ${whereSql}
+           ORDER BY ${orderSql}
+           LIMIT ? OFFSET ?`
         )
-        .all(...params) as EquipmentQueryRow[];
+        .all(refCoord.lat, refCoord.lng, ...params, limit, offset) as Array<
+        EquipmentQueryRow & { distance_km: number }
+      >;
 
-      let items = rows.map((row) => {
-        const distance_km = haversineKm(
-          refCoord.lat,
-          refCoord.lng,
-          Number(row.latitude),
-          Number(row.longitude)
-        );
-        return {
-          ...row,
-          specifications: JSON.parse(row.specifications_json || "{}") as Record<string, string>,
-          suitable_crops: JSON.parse(row.suitable_crops_json || "[]") as string[],
-          suitable_activities: JSON.parse(row.suitable_activities_json || "[]") as string[],
-          distance_km,
-          is_available: Boolean(row.is_available),
-          is_demo: Boolean(row.is_demo),
-        };
-      });
+      const items = rows.map((row) => ({
+        ...row,
+        specifications: JSON.parse(row.specifications_json || "{}") as Record<string, string>,
+        suitable_crops: JSON.parse(row.suitable_crops_json || "[]") as string[],
+        suitable_activities: JSON.parse(row.suitable_activities_json || "[]") as string[],
+        distance_km: Number(row.distance_km),
+        is_available: Boolean(row.is_available),
+        is_demo: Boolean(row.is_demo),
+      }));
 
-      if (search) {
-        items = items.filter((it) => {
-          const blob = `${it.name} ${it.tamil_name} ${it.description} ${it.category_name} ${it.district} ${it.town} ${it.village} ${it.suitable_crops.join(" ")}`.toLowerCase();
-          return blob.includes(search);
-        });
-      }
-
-      if (sort === "price_asc") {
-        items.sort((a, b) => a.price_per_hour - b.price_per_hour);
-      } else if (sort === "price_desc") {
-        items.sort((a, b) => b.price_per_hour - a.price_per_hour);
-      } else if (sort === "rating") {
-        items.sort((a, b) => b.rating_avg - a.rating_avg);
-      } else {
-        items.sort((a, b) => a.distance_km - b.distance_km);
-      }
-
-      const total = items.length;
+      const total = countRow.total;
       const totalPages = Math.max(1, Math.ceil(total / limit));
-      const offset = (page - 1) * limit;
-      const paginated = items.slice(offset, offset + limit);
 
       res.json({
-        equipment: paginated,
+        equipment: items,
         districts: Object.keys(DISTRICT_COORDS),
         pagination: { page, limit, total, totalPages },
       });
@@ -164,7 +171,8 @@ export function createEquipmentRouter(): Router {
 
   router.get(
     "/equipment/:id",
-    asyncHandler((req, res) => {
+    optionalAuth,
+    asyncHandler((req: AuthenticatedRequest, res) => {
       const id = Number(req.params.id);
       if (!Number.isInteger(id) || id <= 0) {
         throw new AppError(400, "Invalid equipment ID.", "INVALID_ID");
@@ -173,7 +181,7 @@ export function createEquipmentRouter(): Router {
       const row = db
         .prepare(
           `SELECT e.*, c.name AS category_name, c.slug AS category_slug, c.tamil_name AS category_tamil_name,
-                  u.full_name AS owner_name, u.phone AS owner_phone,
+                  u.full_name AS owner_name, u.phone AS owner_phone, u.is_active AS owner_is_active,
                   COALESCE(op.business_name, u.full_name) AS business_name,
                   COALESCE(op.verification_status, 'pending') AS verification_status,
                   COALESCE(op.rating_avg, 4.7) AS rating_avg,
@@ -184,9 +192,15 @@ export function createEquipmentRouter(): Router {
            LEFT JOIN owner_profiles op ON op.user_id = e.owner_id
            WHERE e.id = ?`
         )
-        .get(id) as EquipmentQueryRow | undefined;
+        .get(id) as (EquipmentQueryRow & { owner_is_active: number }) | undefined;
 
       if (!row) {
+        throw new AppError(404, "Equipment not found.", "EQUIPMENT_NOT_FOUND");
+      }
+
+      const canInspectHidden =
+        req.user?.role === "admin" || (req.user?.id && req.user.id === row.owner_id);
+      if ((row.status !== "active" || !row.owner_is_active) && !canInspectHidden) {
         throw new AppError(404, "Equipment not found.", "EQUIPMENT_NOT_FOUND");
       }
 
@@ -338,6 +352,9 @@ export function createEquipmentRouter(): Router {
     validateBody(updateEquipmentSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
       const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new AppError(400, "Invalid equipment ID.", "INVALID_ID");
+      }
       const existing = db.prepare("SELECT owner_id FROM equipment WHERE id = ?").get(id) as
         | { owner_id: number }
         | undefined;
@@ -402,6 +419,9 @@ export function createEquipmentRouter(): Router {
     requireRole("owner", "admin"),
     asyncHandler((req: AuthenticatedRequest, res) => {
       const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new AppError(400, "Invalid equipment ID.", "INVALID_ID");
+      }
       const existing = db.prepare("SELECT owner_id FROM equipment WHERE id = ?").get(id) as
         | { owner_id: number }
         | undefined;
@@ -423,6 +443,9 @@ export function createEquipmentRouter(): Router {
     validateBody(availabilitySchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
       const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        throw new AppError(400, "Invalid equipment ID.", "INVALID_ID");
+      }
       const { blocked_date, reason, unblock } = req.body;
       const existing = db.prepare("SELECT owner_id FROM equipment WHERE id = ?").get(id) as
         | { owner_id: number }

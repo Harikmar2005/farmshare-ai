@@ -37,14 +37,25 @@ npm start
 
 ## Environment Variables (`.env.example`)
 - `GEMINI_API_KEY` — Google Gemini API key (server-side only; falls back cleanly to deterministic scoring & Tamil/English keyword intelligence when unset).
-- `DATABASE_URL` — Defaults to `sqlite:///./farmshare.db` (compatible with PostgreSQL in `backend/database.py`).
-- `JWT_SECRET` — Optional HMAC secret for signing JWTs (auto-generates secure in-memory key if unset).
+- `FARMSHARE_DB_PATH` — Optional SQLite path override (defaults to `./farmshare.db`; isolated in `os.tmpdir()` during tests).
+- `JWT_SECRET` — **Mandatory in `NODE_ENV=production` (minimum 32 characters)**; auto-generates an ephemeral secret only in local development/test.
+- `ALLOWED_ORIGINS` — Optional comma-separated list of trusted CORS origins.
 - `ADMIN_PASSCODE` — Optional passcode for platform admin setup.
 
 ---
 
-## FastAPI + SQLAlchemy Reference Backend (`backend/`)
-For Python deployments or PostgreSQL migration:
+## Automated Testing & Coverage
+```bash
+npm run lint           # TypeScript strict type-check
+npm test               # Vitest + Supertest API & React component tests
+npm run test:coverage  # V8 coverage report across server/
+npm run test:e2e       # Playwright Chromium end-to-end tests
+```
+
+---
+
+## FastAPI + SQLAlchemy Reference Implementation (`backend/`)
+> **Runtime Note:** Express + TypeScript (`server.ts` + `server/`) is the primary, live full-stack runtime for FarmShare AI. The `backend/` directory is preserved and documented strictly as a FastAPI + SQLAlchemy reference implementation for Python or PostgreSQL deployments:
 ```bash
 pip install -r requirements.txt
 uvicorn backend.main:app --reload --port 8000

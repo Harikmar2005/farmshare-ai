@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Mic, MicOff, Send, Volume2, ArrowRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Mic, MicOff, Send, Volume2, VolumeX, ArrowRight } from "lucide-react";
 import { apiFetch } from "../lib/api.ts";
 
 interface FarmVoiceAssistantProps {
@@ -53,10 +53,21 @@ export function FarmVoiceAssistant({
   const [district, setDistrict] = useState(defaultDistrict);
   const [query, setQuery] = useState("");
   const [listening, setListening] = useState(false);
+  const [speaking, setSpeaking] = useState(false);
+  const [voiceStatus, setVoiceStatus] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [response, setResponse] = useState<VoiceResponse | null>(null);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      recognitionRef.current?.stop();
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
 
   const runVoiceQuery = async (text: string) => {
     const trimmed = text.trim();
@@ -127,31 +138,91 @@ export function FarmVoiceAssistant({
     recognition.interimResults = false;
     recognition.onresult = (event) => {
       const transcript = event.results[0]?.[0]?.transcript || "";
+      setVoiceStatus(
+        language === "ta"
+          ? `பதிவு செய்யப்பட்ட கேள்வி: ${transcript}`
+          : `Captured voice query: ${transcript}`
+      );
       if (transcript) {
         void runVoiceQuery(transcript);
       }
     };
     recognition.onerror = () => {
       setListening(false);
+      setVoiceStatus("");
       setError(
         language === "ta"
           ? "மைக்ரோஃபோன் அனுமதி கிடைக்கவில்லை. கீழே உரை மூலம் கேட்கலாம்."
           : "Microphone access unavailable. Please type your query below."
       );
     };
-    recognition.onend = () => setListening(false);
+    recognition.onend = () => {
+      setListening(false);
+    };
 
     recognitionRef.current = recognition;
     setError("");
     setListening(true);
-    recognition.start();
+    setVoiceStatus(
+      language === "ta"
+        ? "உங்கள் தமிழ் அல்லது ஆங்கிலக் கேள்வியை இப்போது பேசவும்..."
+        : "Listening for your farming equipment query..."
+    );
+    try {
+      recognition.start();
+    } catch {
+      setListening(false);
+      setVoiceStatus("");
+      setError(
+        language === "ta"
+          ? "குரல் பதிவு தொடங்க முடியவில்லை. உரை மூலம் கேட்கவும்."
+          : "Could not start voice capture. Please type your question below."
+      );
+    }
   };
 
   const speakReply = (text: string, lang: "ta" | "en") => {
-    if (!("speechSynthesis" in window)) return;
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      setError(
+        lang === "ta"
+          ? "இந்த உலாவியில் குரல் வாசிப்பு (TTS) ஆதரவு இல்லை."
+          : "Text-to-speech playback is not supported in this browser."
+      );
+      return;
+    }
+
+    if (speaking) {
+      window.speechSynthesis.cancel();
+      setSpeaking(false);
+      return;
+    }
+
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = lang === "ta" ? "ta-IN" : "en-IN";
+    const targetLocale = lang === "ta" ? "ta-IN" : "en-IN";
+    utterance.lang = targetLocale;
+    utterance.rate = 0.95;
+
+    const voices = window.speechSynthesis.getVoices();
+    const preferredVoice =
+      voices.find((v) => v.lang.toLowerCase() === targetLocale.toLowerCase()) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith(lang));
+    if (preferredVoice) {
+      utterance.voice = preferredVoice;
+    }
+
+    utterance.onstart = () => setSpeaking(true);
+    utterance.onend = () => setSpeaking(false);
+    utterance.onerror = () => {
+      setSpeaking(false);
+      setError(
+        lang === "ta"
+          ? "குரல் வாசிப்பில் சிக்கல் ஏற்பட்டது. திரையில் பதிலைப் படிக்கவும்."
+          : "Could not play audio reply. Please read the response below."
+      );
+    };
+
+    setSpeaking(true);
     window.speechSynthesis.speak(utterance);
   };
 
@@ -248,7 +319,16 @@ export function FarmVoiceAssistant({
             <button
               type="button"
               onClick={toggleSpeechInput}
-              aria-label={listening ? "Stop voice listening" : "Start voice input"}
+              aria-pressed={listening}
+              aria-label={
+                listening
+                  ? language === "ta"
+                    ? "குரல் பதிவை நிறுத்து"
+                    : "Stop voice listening"
+                  : language === "ta"
+                  ? "குரல் பதிவைத் தொடங்கு"
+                  : "Start voice input"
+              }
               className={`px-4 py-2.5 rounded-lg text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0 ${
                 listening
                   ? "bg-red-600 text-white"
@@ -278,6 +358,12 @@ export function FarmVoiceAssistant({
             </button>
           </div>
         </div>
+
+        {voiceStatus && (
+          <p aria-live="polite" className="text-xs font-medium text-[#14532D]">
+            {voiceStatus}
+          </p>
+        )}
 
         <div>
           <div className="text-xs text-slate-600 mb-2">
@@ -320,12 +406,35 @@ export function FarmVoiceAssistant({
                 </div>
                 <button
                   type="button"
+                  aria-pressed={speaking}
                   onClick={() => speakReply(response.reply, response.language)}
-                  aria-label={language === "ta" ? "பதிலைக் கேட்கவும்" : "Listen to reply"}
-                  className="px-3 py-1.5 text-xs font-medium bg-[#DCFCE7] text-[#14532D] rounded-lg inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  aria-label={
+                    speaking
+                      ? language === "ta"
+                        ? "வாசிப்பை நிறுத்தவும்"
+                        : "Stop audio reply"
+                      : language === "ta"
+                      ? "பதிலைக் கேட்கவும்"
+                      : "Listen to reply"
+                  }
+                  className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 shrink-0 cursor-pointer ${
+                    speaking
+                      ? "bg-red-50 text-red-700 border border-red-200"
+                      : "bg-[#DCFCE7] text-[#14532D]"
+                  }`}
                 >
-                  <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                  {language === "ta" ? "கேள்" : "Listen"}
+                  {speaking ? (
+                    <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+                  ) : (
+                    <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  )}
+                  {speaking
+                    ? language === "ta"
+                      ? "நிறுத்து"
+                      : "Stop"
+                    : language === "ta"
+                    ? "கேள்"
+                    : "Listen"}
                 </button>
               </div>
 

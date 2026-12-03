@@ -79,6 +79,7 @@ export function EquipmentMap({ equipment, onSelectEquipment }: EquipmentMapProps
       btn.className =
         "mt-1 w-full px-3 py-1.5 bg-[#15803D] text-white text-xs font-semibold rounded-md cursor-pointer";
       btn.textContent = "Inspect & Book";
+      btn.setAttribute("aria-label", `Inspect and book ${item.name}`);
       btn.onclick = () => onSelectEquipment(item.id);
 
       wrapper.appendChild(titleEl);
@@ -102,7 +103,7 @@ export function EquipmentMap({ equipment, onSelectEquipment }: EquipmentMapProps
           <h3 className="text-sm font-semibold text-slate-900">
             Tamil Nadu Equipment Discovery Map
           </h3>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-600">
             Click any green marker to view rates and send a booking request (Demo Coordinates)
           </p>
         </div>
@@ -110,7 +111,12 @@ export function EquipmentMap({ equipment, onSelectEquipment }: EquipmentMapProps
           {equipment.length} machines shown
         </span>
       </div>
-      <div ref={containerRef} className="w-full h-[420px]" />
+      <div
+        ref={containerRef}
+        role="region"
+        aria-label="Interactive Tamil Nadu agricultural equipment map"
+        className="w-full h-[360px] sm:h-[420px]"
+      />
     </div>
   );
 }

@@ -81,4 +81,34 @@ test.describe("FarmShare AI End-to-End Workflows", () => {
     await page.getByRole("button", { name: "எனக்கு நெல் அறுவடைக்கு இயந்திரம் வேண்டும்" }).click();
     await expect(page.getByText(/முன்பதிவு படிகள்:/i)).toBeVisible();
   });
+
+  test("Owner dashboard listing creation and Admin governance verification workflows", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    // 1. Demo Equipment Owner sign-in & equipment listing form check
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.getByRole("button", { name: /Kaveri Delta Agro Rentals/i }).click();
+    await expect(page.getByText(/Equipment Owner Portal/i)).toBeVisible();
+    await expect(page.getByText(/Rental Earnings/i)).toBeVisible();
+
+    await page.getByRole("button", { name: /Add New Equipment/i }).click();
+    await page.getByLabel("Equipment Name").fill("E2E Seed Drill Planter");
+    await page.getByLabel("Price per Hour (₹)").fill("420");
+    await page.getByLabel("Price per Day (₹)").fill("2400");
+    await page.getByLabel("Description").fill("E2E Playwright test multi-crop planter.");
+    await page.getByRole("button", { name: /Publish Listing/i }).click();
+    await expect(page.getByText(/E2E Seed Drill Planter/i)).toBeVisible();
+
+    // Sign out owner and sign in as Demo Admin
+    await page.getByRole("button", { name: /Sign Out/i }).click();
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: /Verify owners, inspect reported listings/i }).click();
+
+    await expect(page.getByRole("heading", { name: /FarmShare AI Operations/i })).toBeVisible();
+    await expect(page.getByText(/Platform Governance Console/i)).toBeVisible();
+    await expect(page.getByText(/Farmers/i).first()).toBeVisible();
+  });
 });

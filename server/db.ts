@@ -8,6 +8,9 @@ const DB_PATH = process.env.FARMSHARE_DB_PATH
 export const db = new Database(DB_PATH);
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
+db.function("haversine_km", { deterministic: true }, (lat1: number, lon1: number, lat2: number, lon2: number) =>
+  haversineKm(Number(lat1), Number(lon1), Number(lat2), Number(lon2))
+);
 
 export function initSchema(): void {
   db.exec(`

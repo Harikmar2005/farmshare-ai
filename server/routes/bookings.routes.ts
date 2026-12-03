@@ -76,6 +76,44 @@ export function createBookingsRouter(): Router {
     })
   );
 
+  router.get(
+    "/bookings/:id",
+    requireAuth,
+    asyncHandler((req: AuthenticatedRequest, res) => {
+      const bookingId = Number(req.params.id);
+      if (!Number.isInteger(bookingId) || bookingId <= 0) {
+        throw new AppError(400, "Invalid booking ID.", "INVALID_ID");
+      }
+
+      const booking = db
+        .prepare(
+          `SELECT b.*, e.name AS equipment_name, e.tamil_name AS equipment_tamil_name,
+                  f.full_name AS farmer_name, o.full_name AS owner_name
+           FROM bookings b
+           JOIN equipment e ON e.id = b.equipment_id
+           JOIN users f ON f.id = b.farmer_id
+           JOIN users o ON o.id = b.owner_id
+           WHERE b.id = ?`
+        )
+        .get(bookingId) as { farmer_id: number; owner_id: number } | undefined;
+
+      if (!booking) {
+        throw new AppError(404, "Booking not found.", "BOOKING_NOT_FOUND");
+      }
+
+      const user = req.user!;
+      if (
+        user.role !== "admin" &&
+        booking.farmer_id !== user.id &&
+        booking.owner_id !== user.id
+      ) {
+        throw new AppError(403, "You are not authorized to view this booking.", "FORBIDDEN");
+      }
+
+      res.json({ booking });
+    })
+  );
+
   router.post(
     "/bookings",
     requireAuth,
@@ -99,6 +137,9 @@ export function createBookingsRouter(): Router {
 
       if (!equip) {
         throw new AppError(404, "Equipment listing not found or inactive.", "EQUIPMENT_NOT_FOUND");
+      }
+      if (equip.owner_id === req.user!.id) {
+        throw new AppError(400, "You cannot book your own equipment listing.", "SELF_BOOKING_NOT_ALLOWED");
       }
       if (!equip.is_available) {
         throw new AppError(409, "This equipment is currently paused by its owner.", "EQUIPMENT_PAUSED");
@@ -181,6 +222,9 @@ export function createBookingsRouter(): Router {
     validateBody(bookingStatusSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
       const bookingId = Number(req.params.id);
+      if (!Number.isInteger(bookingId) || bookingId <= 0) {
+        throw new AppError(400, "Invalid booking ID.", "INVALID_ID");
+      }
       const { status } = req.body as { status: BookingStatus };
 
       const booking = db
@@ -261,13 +305,16 @@ export function createBookingsRouter(): Router {
       const { booking_id, rating, comment } = req.body;
 
       const booking = db
-        .prepare("SELECT * FROM bookings WHERE id = ? AND farmer_id = ?")
-        .get(booking_id, req.user!.id) as
-        | { id: number; equipment_id: number; owner_id: number; status: string }
+        .prepare("SELECT * FROM bookings WHERE id = ?")
+        .get(booking_id) as
+        | { id: number; farmer_id: number; equipment_id: number; owner_id: number; status: string }
         | undefined;
 
       if (!booking) {
-        throw new AppError(404, "Booking not found for your account.", "BOOKING_NOT_FOUND");
+        throw new AppError(404, "Booking not found.", "BOOKING_NOT_FOUND");
+      }
+      if (booking.farmer_id !== req.user!.id) {
+        throw new AppError(403, "You can only review your own bookings.", "FORBIDDEN");
       }
       if (!["Completed", "Accepted"].includes(booking.status)) {
         throw new AppError(

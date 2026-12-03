@@ -1,3 +1,12 @@
+"""
+FarmShare AI — FastAPI + SQLAlchemy Reference Implementation.
+
+NOTE: The live primary runtime for this application is the modular Express + TypeScript
+backend located in `/server/` (mounted by `server.ts` on port 3000).
+This FastAPI package (`/backend/`) mirrors the core SQLAlchemy schema and API surface
+as a clean reference implementation for teams migrating to Python or PostgreSQL.
+"""
+
 import os
 import secrets
 from datetime import datetime, timedelta

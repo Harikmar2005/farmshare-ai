@@ -1,4 +1,5 @@
 import type { Request, Response, NextFunction, RequestHandler } from "express";
+import helmet from "helmet";
 
 function getAllowedOrigins(): Set<string> {
   const origins = new Set<string>([
@@ -21,18 +22,21 @@ function getAllowedOrigins(): Set<string> {
   return origins;
 }
 
+export const helmetMiddleware: RequestHandler = helmet({
+  frameguard: false,
+  contentSecurityPolicy: false,
+  crossOriginResourcePolicy: { policy: "cross-origin" },
+  crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
+  referrerPolicy: { policy: "strict-origin-when-cross-origin" },
+  hsts: { maxAge: 31536000, includeSubDomains: true },
+});
+
 export function securityHeadersMiddleware(
-  req: Request,
+  _req: Request,
   res: Response,
   next: NextFunction
 ): void {
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   res.setHeader("Permissions-Policy", "camera=(), geolocation=(self), microphone=(self)");
-  res.setHeader("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
-  if (process.env.NODE_ENV === "production" || req.secure) {
-    res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-  }
   next();
 }
 

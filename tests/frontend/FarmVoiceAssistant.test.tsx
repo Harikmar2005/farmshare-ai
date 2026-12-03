@@ -66,4 +66,50 @@ describe("FarmVoiceAssistant Tamil and English interaction", () => {
     fireEvent.click(screen.getByRole("button", { name: /Start voice input/i }));
     expect(screen.getByRole("alert")).toHaveTextContent(/Speech recognition is not supported/i);
   });
+
+  it("plays and stops Text-to-Speech reply cleanly via Listen/Stop button", async () => {
+    const speakMock = vi.fn();
+    const cancelMock = vi.fn();
+    (window as unknown as Record<string, unknown>).speechSynthesis = {
+      speak: speakMock,
+      cancel: cancelMock,
+      getVoices: () => [{ lang: "en-IN", name: "Tamil Nadu English" }],
+    };
+    (globalThis as unknown as Record<string, unknown>).SpeechSynthesisUtterance = class {
+      text: string;
+      lang = "";
+      rate = 1;
+      voice: unknown = null;
+      constructor(t: string) {
+        this.text = t;
+      }
+    };
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ai_mode: "fallback",
+        language: "en",
+        detected_district: "Coimbatore",
+        reply: "Found 4 verified agricultural machines near Coimbatore.",
+        booking_steps: ["Pick machine", "Select date", "Book"],
+        equipment: [],
+      }),
+    } as Response);
+
+    render(<FarmVoiceAssistant defaultDistrict="Coimbatore" onSelectEquipment={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    fireEvent.change(screen.getByLabelText("Your farming equipment question"), {
+      target: { value: "Need water pump in Coimbatore" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Ask" }));
+
+    const listenBtn = await screen.findByRole("button", { name: /Listen to reply/i });
+    fireEvent.click(listenBtn);
+    expect(speakMock).toHaveBeenCalledTimes(1);
+
+    const stopBtn = screen.getByRole("button", { name: /Stop audio reply/i });
+    fireEvent.click(stopBtn);
+    expect(cancelMock).toHaveBeenCalled();
+  });
 });
