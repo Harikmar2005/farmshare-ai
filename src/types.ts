@@ -124,6 +124,23 @@ export interface BookingRecord {
   has_review?: number;
 }
 
+export interface ScoreBreakdown {
+  activity: number;
+  crop: number;
+  specs_fit: number;
+  distance: number;
+  availability: number;
+  budget: number;
+  condition_rating: number;
+}
+
+export interface PaginationMeta {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
+
 export interface AiRecommendationItem {
   equipment_id: number;
   name: string;
@@ -143,6 +160,7 @@ export interface AiRecommendationItem {
   distance_km: number;
   available: boolean;
   match_score: number;
+  score_breakdown?: ScoreBreakdown;
   reason: string;
   is_demo: boolean;
 }

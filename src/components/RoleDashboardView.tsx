@@ -109,6 +109,7 @@ function FarmerDashboard({
   const [reviewBookingId, setReviewBookingId] = useState<number | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
+  const [actionError, setActionError] = useState("");
 
   const loadFarmerData = useCallback(async () => {
     setLoading(true);
@@ -121,6 +122,8 @@ function FarmerDashboard({
       ]);
       setBookings(bRes.bookings);
       setNearby(eRes.equipment.slice(0, 4));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to load farmer data.");
     } finally {
       setLoading(false);
     }
@@ -131,44 +134,59 @@ function FarmerDashboard({
   }, [loadFarmerData, refreshSignal]);
 
   const handleCancelBooking = async (id: number) => {
-    await apiFetch(`/api/bookings/${id}/status`, {
-      method: "PATCH",
-      body: JSON.stringify({ status: "Cancelled" }),
-    });
-    void loadFarmerData();
+    setActionError("");
+    try {
+      await apiFetch(`/api/bookings/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "Cancelled" }),
+      });
+      void loadFarmerData();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not cancel booking.");
+    }
   };
 
   const handleSubmitReview = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!reviewBookingId) return;
-    await apiFetch("/api/reviews", {
-      method: "POST",
-      body: JSON.stringify({
-        booking_id: reviewBookingId,
-        rating: reviewRating,
-        comment: reviewComment,
-      }),
-    });
-    setReviewBookingId(null);
-    setReviewComment("");
-    void loadFarmerData();
+    setActionError("");
+    try {
+      await apiFetch("/api/reviews", {
+        method: "POST",
+        body: JSON.stringify({
+          booking_id: reviewBookingId,
+          rating: reviewRating,
+          comment: reviewComment,
+        }),
+      });
+      setReviewBookingId(null);
+      setReviewComment("");
+      void loadFarmerData();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not submit review.");
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await apiFetch<{ user: UserAccount }>("/api/auth/profile", {
-      method: "PUT",
-      body: JSON.stringify({
-        district,
-        town,
-        village: town,
-        farm_size_acres: Number(acres),
-        primary_crops: crops,
-      }),
-    });
-    onUserUpdated(res.user);
-    setEditingProfile(false);
-    setProfileMsg("Farm profile updated.");
+    setActionError("");
+    try {
+      const res = await apiFetch<{ user: UserAccount }>("/api/auth/profile", {
+        method: "PUT",
+        body: JSON.stringify({
+          district,
+          town,
+          village: town,
+          farm_size_acres: Number(acres),
+          primary_crops: crops,
+        }),
+      });
+      onUserUpdated(res.user);
+      setEditingProfile(false);
+      setProfileMsg("Farm profile updated.");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not update profile.");
+    }
   };
 
   const upcoming = bookings.filter((b) => b.status === "Pending" || b.status === "Accepted");
@@ -176,6 +194,11 @@ function FarmerDashboard({
 
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
+      {actionError && (
+        <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+          {actionError}
+        </div>
+      )}
       {/* Header Banner */}
       <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
@@ -226,8 +249,11 @@ function FarmerDashboard({
           className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
         >
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">District</label>
+            <label htmlFor="farmer-prof-district" className="block text-xs font-medium text-slate-700 mb-1">
+              District
+            </label>
             <select
+              id="farmer-prof-district"
               value={district}
               onChange={(e) => setDistrict(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg"
@@ -240,8 +266,11 @@ function FarmerDashboard({
             </select>
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Village / Town</label>
+            <label htmlFor="farmer-prof-town" className="block text-xs font-medium text-slate-700 mb-1">
+              Village / Town
+            </label>
             <input
+              id="farmer-prof-town"
               type="text"
               value={town}
               onChange={(e) => setTown(e.target.value)}
@@ -249,8 +278,11 @@ function FarmerDashboard({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Acres</label>
+            <label htmlFor="farmer-prof-acres" className="block text-xs font-medium text-slate-700 mb-1">
+              Acres
+            </label>
             <input
+              id="farmer-prof-acres"
               type="number"
               step="0.5"
               value={acres}
@@ -259,8 +291,11 @@ function FarmerDashboard({
             />
           </div>
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Primary Crops</label>
+            <label htmlFor="farmer-prof-crops" className="block text-xs font-medium text-slate-700 mb-1">
+              Primary Crops
+            </label>
             <input
+              id="farmer-prof-crops"
               type="text"
               value={crops}
               onChange={(e) => setCrops(e.target.value)}
@@ -395,8 +430,11 @@ function FarmerDashboard({
                       className="p-3 bg-[#F8FAF5] border border-slate-200 rounded-lg space-y-2"
                     >
                       <div className="flex items-center gap-3">
-                        <label className="text-xs font-medium text-slate-700">Rating:</label>
+                        <label htmlFor={`review-rating-${b.id}`} className="text-xs font-medium text-slate-700">
+                          Rating:
+                        </label>
                         <select
+                          id={`review-rating-${b.id}`}
                           value={reviewRating}
                           onChange={(e) => setReviewRating(Number(e.target.value))}
                           className="px-2 py-1 text-xs border border-slate-300 rounded bg-white"
@@ -408,7 +446,11 @@ function FarmerDashboard({
                           ))}
                         </select>
                       </div>
+                      <label htmlFor={`review-comment-${b.id}`} className="sr-only">
+                        Review Comment
+                      </label>
                       <input
+                        id={`review-comment-${b.id}`}
                         type="text"
                         required
                         value={reviewComment}
@@ -475,18 +517,23 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
   );
   const [uploading, setUploading] = useState(false);
   const [formMsg, setFormMsg] = useState("");
+  const [ownerError, setOwnerError] = useState("");
 
   // Block date state
   const [blockEquipId, setBlockEquipId] = useState<number | null>(null);
   const [blockDate, setBlockDate] = useState(new Date(Date.now() + 86400000).toISOString().slice(0, 10));
 
   const loadOwner = useCallback(async () => {
-    const [oRes, cRes] = await Promise.all([
-      apiFetch<typeof data>("/api/owner/overview"),
-      apiFetch<{ categories: EquipmentCategory[] }>("/api/categories"),
-    ]);
-    setData(oRes);
-    setCategories(cRes.categories);
+    try {
+      const [oRes, cRes] = await Promise.all([
+        apiFetch<typeof data>("/api/owner/overview"),
+        apiFetch<{ categories: EquipmentCategory[] }>("/api/categories"),
+      ]);
+      setData(oRes);
+      setCategories(cRes.categories);
+    } catch (err) {
+      setOwnerError(err instanceof Error ? err.message : "Failed to load owner dashboard.");
+    }
   }, []);
 
   useEffect(() => {
@@ -496,6 +543,7 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
   const handleImageUpload = async (file: File) => {
     setUploading(true);
     setFormMsg("");
+    setOwnerError("");
     try {
       const fd = new FormData();
       fd.append("image", file);
@@ -506,7 +554,7 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
       setUploadedImageUrl(res.image_url);
       setFormMsg("Image uploaded successfully.");
     } catch (err) {
-      setFormMsg(err instanceof Error ? err.message : "Upload failed");
+      setOwnerError(err instanceof Error ? err.message : "Upload failed");
     } finally {
       setUploading(false);
     }
@@ -514,62 +562,88 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
 
   const handleCreateListing = async (e: React.FormEvent) => {
     e.preventDefault();
-    await apiFetch("/api/equipment", {
-      method: "POST",
-      body: JSON.stringify({
-        category_id: Number(categoryId),
-        name,
-        tamil_name: tamilName || name,
-        description,
-        image_url: uploadedImageUrl,
-        price_per_hour: Number(priceHour),
-        price_per_day: Number(priceDay),
-        district,
-        town: town || district,
-        village: town || district,
-        condition,
-        suitable_crops: crops.split(",").map((s) => s.trim()).filter(Boolean),
-        suitable_activities: ["Field operations"],
-        specifications: { OwnerManaged: "Yes" },
-      }),
-    });
-    setName("");
-    setTamilName("");
-    setDescription("");
-    setShowAddForm(false);
-    void loadOwner();
+    setOwnerError("");
+    try {
+      await apiFetch("/api/equipment", {
+        method: "POST",
+        body: JSON.stringify({
+          category_id: Number(categoryId),
+          name,
+          tamil_name: tamilName || name,
+          description,
+          image_url: uploadedImageUrl,
+          price_per_hour: Number(priceHour),
+          price_per_day: Number(priceDay),
+          district,
+          town: town || district,
+          village: town || district,
+          condition,
+          suitable_crops: crops.split(",").map((s) => s.trim()).filter(Boolean),
+          suitable_activities: ["Field operations"],
+          specifications: { OwnerManaged: "Yes" },
+        }),
+      });
+      setName("");
+      setTamilName("");
+      setDescription("");
+      setShowAddForm(false);
+      setFormMsg("Equipment listing published.");
+      void loadOwner();
+    } catch (err) {
+      setOwnerError(err instanceof Error ? err.message : "Failed to create listing.");
+    }
   };
 
   const handleBookingDecision = async (bookingId: number, status: string) => {
-    await apiFetch(`/api/bookings/${bookingId}/status`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-    });
-    void loadOwner();
+    setOwnerError("");
+    try {
+      await apiFetch(`/api/bookings/${bookingId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      void loadOwner();
+    } catch (err) {
+      setOwnerError(err instanceof Error ? err.message : "Could not update booking status.");
+    }
   };
 
   const handleToggleAvailable = async (item: EquipmentItem) => {
-    await apiFetch(`/api/equipment/${item.id}`, {
-      method: "PUT",
-      body: JSON.stringify({ is_available: !item.is_available }),
-    });
-    void loadOwner();
+    setOwnerError("");
+    try {
+      await apiFetch(`/api/equipment/${item.id}`, {
+        method: "PUT",
+        body: JSON.stringify({ is_available: !item.is_available }),
+      });
+      void loadOwner();
+    } catch (err) {
+      setOwnerError(err instanceof Error ? err.message : "Could not update availability.");
+    }
   };
 
   const handleDeleteListing = async (id: number) => {
-    await apiFetch(`/api/equipment/${id}`, { method: "DELETE" });
-    void loadOwner();
+    setOwnerError("");
+    try {
+      await apiFetch(`/api/equipment/${id}`, { method: "DELETE" });
+      void loadOwner();
+    } catch (err) {
+      setOwnerError(err instanceof Error ? err.message : "Could not delete listing.");
+    }
   };
 
   const handleBlockDate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!blockEquipId) return;
-    await apiFetch(`/api/equipment/${blockEquipId}/availability`, {
-      method: "POST",
-      body: JSON.stringify({ blocked_date: blockDate, reason: "Owner maintenance / reserved" }),
-    });
-    setBlockEquipId(null);
-    setFormMsg(`Blocked ${blockDate} on equipment #${blockEquipId}.`);
+    setOwnerError("");
+    try {
+      await apiFetch(`/api/equipment/${blockEquipId}/availability`, {
+        method: "POST",
+        body: JSON.stringify({ blocked_date: blockDate, reason: "Owner maintenance / reserved" }),
+      });
+      setBlockEquipId(null);
+      setFormMsg(`Blocked ${blockDate} on equipment #${blockEquipId}.`);
+    } catch (err) {
+      setOwnerError(err instanceof Error ? err.message : "Could not block date.");
+    }
   };
 
   if (!data) {
@@ -595,8 +669,13 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
         </button>
       </div>
 
+      {ownerError && (
+        <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium">
+          {ownerError}
+        </div>
+      )}
       {formMsg && (
-        <div className="p-3 rounded-lg bg-[#DCFCE7] text-[#14532D] text-xs font-medium">
+        <div role="status" className="p-3 rounded-lg bg-[#DCFCE7] text-[#14532D] text-xs font-medium">
           {formMsg}
         </div>
       )}
@@ -643,10 +722,11 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
           <h2 className="text-base font-semibold text-slate-900">List Agricultural Equipment</h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="owner-equip-name" className="block text-xs font-medium text-slate-700 mb-1">
                 Equipment Name
               </label>
               <input
+                id="owner-equip-name"
                 type="text"
                 required
                 value={name}
@@ -656,10 +736,11 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="owner-equip-tamil" className="block text-xs font-medium text-slate-700 mb-1">
                 Tamil Name (Optional)
               </label>
               <input
+                id="owner-equip-tamil"
                 type="text"
                 value={tamilName}
                 onChange={(e) => setTamilName(e.target.value)}
@@ -668,8 +749,11 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Category</label>
+              <label htmlFor="owner-equip-category" className="block text-xs font-medium text-slate-700 mb-1">
+                Category
+              </label>
               <select
+                id="owner-equip-category"
                 value={categoryId}
                 onChange={(e) => setCategoryId(e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
@@ -682,10 +766,11 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="owner-equip-hr" className="block text-xs font-medium text-slate-700 mb-1">
                 Price per Hour (₹)
               </label>
               <input
+                id="owner-equip-hr"
                 type="number"
                 required
                 min={50}
@@ -695,10 +780,11 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="owner-equip-day" className="block text-xs font-medium text-slate-700 mb-1">
                 Price per Day (₹)
               </label>
               <input
+                id="owner-equip-day"
                 type="number"
                 required
                 min={200}
@@ -708,8 +794,11 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Condition</label>
+              <label htmlFor="owner-equip-cond" className="block text-xs font-medium text-slate-700 mb-1">
+                Condition
+              </label>
               <select
+                id="owner-equip-cond"
                 value={condition}
                 onChange={(e) => setCondition(e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
@@ -720,8 +809,11 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">District</label>
+              <label htmlFor="owner-equip-dist" className="block text-xs font-medium text-slate-700 mb-1">
+                District
+              </label>
               <select
+                id="owner-equip-dist"
                 value={district}
                 onChange={(e) => setDistrict(e.target.value)}
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
@@ -734,8 +826,11 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
               </select>
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Town / Village</label>
+              <label htmlFor="owner-equip-town" className="block text-xs font-medium text-slate-700 mb-1">
+                Town / Village
+              </label>
               <input
+                id="owner-equip-town"
                 type="text"
                 value={town}
                 onChange={(e) => setTown(e.target.value)}
@@ -744,10 +839,11 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label htmlFor="owner-equip-crops" className="block text-xs font-medium text-slate-700 mb-1">
                 Suitable Crops
               </label>
               <input
+                id="owner-equip-crops"
                 type="text"
                 value={crops}
                 onChange={(e) => setCrops(e.target.value)}
@@ -757,10 +853,14 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
           </div>
 
           <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Description</label>
+            <label htmlFor="owner-equip-desc" className="block text-xs font-medium text-slate-700 mb-1">
+              Description
+            </label>
             <textarea
+              id="owner-equip-desc"
               rows={2}
               required
+              minLength={10}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Describe capacity, attachments included, and operator availability..."
@@ -879,10 +979,11 @@ function OwnerDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
             onSubmit={handleBlockDate}
             className="p-3 bg-[#F8FAF5] border border-slate-200 rounded-lg flex flex-wrap items-center gap-3"
           >
-            <span className="text-xs font-medium text-slate-700">
+            <label htmlFor="owner-block-date" className="text-xs font-medium text-slate-700">
               Block date for Equipment #{blockEquipId}:
-            </span>
+            </label>
             <input
+              id="owner-block-date"
               type="date"
               value={blockDate}
               onChange={(e) => setBlockDate(e.target.value)}
@@ -1018,9 +1119,15 @@ function AdminDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
     category_breakdown: Array<{ name: string; count: number }>;
   } | null>(null);
 
+  const [adminError, setAdminError] = useState("");
+
   const loadAdmin = useCallback(async () => {
-    const res = await apiFetch<typeof overview>("/api/admin/overview");
-    setOverview(res);
+    try {
+      const res = await apiFetch<typeof overview>("/api/admin/overview");
+      setOverview(res);
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : "Failed to load admin overview.");
+    }
   }, []);
 
   useEffect(() => {
@@ -1028,39 +1135,69 @@ function AdminDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
   }, [loadAdmin, refreshSignal]);
 
   const handleVerifyOwner = async (ownerUserId: number, decision: "approved" | "rejected") => {
-    await apiFetch(`/api/admin/verifications/${ownerUserId}`, {
-      method: "PATCH",
-      body: JSON.stringify({ decision }),
-    });
-    void loadAdmin();
+    setAdminError("");
+    try {
+      await apiFetch(`/api/admin/verifications/${ownerUserId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ decision }),
+      });
+      void loadAdmin();
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : "Failed to update verification.");
+    }
   };
 
   const handleResolveReport = async (id: number, status: string, flagEquipment: boolean) => {
-    await apiFetch(`/api/admin/reports/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify({ status, flagEquipment }),
-    });
-    void loadAdmin();
+    setAdminError("");
+    try {
+      await apiFetch(`/api/admin/reports/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, flagEquipment }),
+      });
+      void loadAdmin();
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : "Failed to resolve report.");
+    }
   };
 
   const handleToggleUser = async (id: number, currentActive: number) => {
-    await apiFetch(`/api/admin/users/${id}/status`, {
-      method: "PATCH",
-      body: JSON.stringify({ is_active: !currentActive }),
-    });
-    void loadAdmin();
+    setAdminError("");
+    try {
+      await apiFetch(`/api/admin/users/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_active: !currentActive }),
+      });
+      void loadAdmin();
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : "Failed to update user status.");
+    }
   };
 
   const handleEquipStatus = async (id: number, status: string) => {
-    await apiFetch(`/api/admin/equipment/${id}/status`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-    });
-    void loadAdmin();
+    setAdminError("");
+    try {
+      await apiFetch(`/api/admin/equipment/${id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      void loadAdmin();
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : "Failed to update equipment status.");
+    }
   };
 
   if (!overview) {
-    return <div className="max-w-7xl mx-auto p-8 text-sm text-slate-500">Loading admin console...</div>;
+    return (
+      <div className="max-w-7xl mx-auto p-8 text-sm text-slate-600">
+        {adminError ? (
+          <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+            {adminError}
+          </div>
+        ) : (
+          "Loading admin console..."
+        )}
+      </div>
+    );
   }
 
   return (
@@ -1071,6 +1208,12 @@ function AdminDashboard({ user, refreshSignal }: { user: UserAccount; refreshSig
         </p>
         <h1 className="text-2xl font-bold text-slate-900 mt-1">FarmShare AI Operations</h1>
       </div>
+
+      {adminError && (
+        <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+          {adminError}
+        </div>
+      )}
 
       {/* 6 Admin KPIs */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">

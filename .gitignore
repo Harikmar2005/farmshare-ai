@@ -8,6 +8,9 @@ coverage/
 !.env.example
 *.db
 *.db-journal
+*.db-wal
+*.db-shm
 uploads/
 __pycache__/
-
+playwright-report/
+test-results/

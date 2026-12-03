@@ -2,12 +2,24 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import type { Request, Response, NextFunction } from "express";
+import { db } from "./db.ts";
+import { AppError } from "./middleware/errorHandler.ts";
 
-const EPHEMERAL_SECRET = crypto.randomBytes(32).toString("hex");
+const EPHEMERAL_DEV_SECRET = crypto.randomBytes(32).toString("hex");
 
-function getJwtSecret(): string {
+export function getJwtSecret(): string {
   const envSecret = process.env.JWT_SECRET?.trim();
-  return envSecret && envSecret.length >= 16 ? envSecret : EPHEMERAL_SECRET;
+  if (envSecret && envSecret.length >= 32) {
+    return envSecret;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new AppError(
+      500,
+      "JWT_SECRET environment variable (minimum 32 characters) is required in production.",
+      "SECURITY_CONFIG_ERROR"
+    );
+  }
+  return envSecret && envSecret.length >= 16 ? envSecret : EPHEMERAL_DEV_SECRET;
 }
 
 export interface JwtUserPayload {
@@ -45,19 +57,33 @@ export function verifyToken(token: string): JwtUserPayload | null {
   }
 }
 
-export function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction): void {
+export function requireAuth(req: AuthenticatedRequest, _res: Response, next: NextFunction): void {
   const header = req.headers.authorization;
   if (!header || !header.startsWith("Bearer ")) {
-    res.status(401).json({ error: "Authentication required" });
+    next(new AppError(401, "Authentication required", "AUTH_REQUIRED"));
     return;
   }
   const token = header.slice("Bearer ".length).trim();
   const payload = verifyToken(token);
   if (!payload) {
-    res.status(401).json({ error: "Invalid or expired session token" });
+    next(new AppError(401, "Invalid or expired session token", "INVALID_TOKEN"));
     return;
   }
-  req.user = payload;
+
+  // Verify user still exists and has not been deactivated by an admin
+  const userRow = db
+    .prepare("SELECT id, role, is_active FROM users WHERE id = ?")
+    .get(payload.id) as { id: number; role: "farmer" | "owner" | "admin"; is_active: number } | undefined;
+
+  if (!userRow || !userRow.is_active) {
+    next(new AppError(403, "Account is inactive or unavailable", "ACCOUNT_INACTIVE"));
+    return;
+  }
+
+  req.user = {
+    ...payload,
+    role: userRow.role,
+  };
   next();
 }
 
@@ -67,20 +93,25 @@ export function optionalAuth(req: AuthenticatedRequest, _res: Response, next: Ne
     const token = header.slice("Bearer ".length).trim();
     const payload = verifyToken(token);
     if (payload) {
-      req.user = payload;
+      const userRow = db
+        .prepare("SELECT is_active FROM users WHERE id = ?")
+        .get(payload.id) as { is_active: number } | undefined;
+      if (userRow?.is_active) {
+        req.user = payload;
+      }
     }
   }
   next();
 }
 
 export function requireRole(...roles: Array<"farmer" | "owner" | "admin">) {
-  return (req: AuthenticatedRequest, res: Response, next: NextFunction): void => {
+  return (req: AuthenticatedRequest, _res: Response, next: NextFunction): void => {
     if (!req.user) {
-      res.status(401).json({ error: "Authentication required" });
+      next(new AppError(401, "Authentication required", "AUTH_REQUIRED"));
       return;
     }
     if (!roles.includes(req.user.role)) {
-      res.status(403).json({ error: "Insufficient permissions for this action" });
+      next(new AppError(403, "Insufficient permissions for this action", "FORBIDDEN"));
       return;
     }
     next();

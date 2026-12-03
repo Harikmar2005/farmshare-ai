@@ -1,5 +1,8 @@
 import { GoogleGenAI, Type } from "@google/genai";
+import { z } from "zod";
 import { db, DISTRICT_COORDS, haversineKm } from "./db.ts";
+
+const GEMINI_TIMEOUT_MS = 8000;
 
 function getGeminiClient(): GoogleGenAI | null {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
@@ -15,6 +18,30 @@ function getGeminiClient(): GoogleGenAI | null {
     },
   });
 }
+
+async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("AI request timed out")), ms);
+  });
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+const geminiMatchOutputSchema = z.object({
+  summary: z.string().trim().min(5).max(500).optional(),
+  explanations: z
+    .array(
+      z.object({
+        equipment_id: z.number().int().positive(),
+        reason: z.string().trim().min(5).max(400),
+      })
+    )
+    .optional(),
+});
 
 interface DbEquipmentRow {
   id: number;
@@ -94,6 +121,16 @@ export interface MatchRequest {
   budget?: number;
 }
 
+export interface ScoreBreakdown {
+  activity: number;
+  crop: number;
+  specs_fit: number;
+  distance: number;
+  availability: number;
+  budget: number;
+  condition_rating: number;
+}
+
 export async function recommendEquipment(input: MatchRequest) {
   const rows = getAllActiveEquipment();
   const targetCoord = DISTRICT_COORDS[input.district] || DISTRICT_COORDS.Thanjavur;
@@ -123,10 +160,11 @@ export async function recommendEquipment(input: MatchRequest) {
         row.category_name.toLowerCase().includes(reqLower) ||
         row.description.toLowerCase().includes(reqLower));
 
-    if (actMatch) actScore = 25;
+    if (actMatch && reqMatch) actScore = 25;
+    else if (actMatch) actScore = 24;
     else if (reqMatch) actScore = 22;
     else if (actLower.split(" ").some((w) => w.length > 3 && row.description.toLowerCase().includes(w))) {
-      actScore = 16;
+      actScore = 15;
     }
 
     // 2. Crop suitability (20)
@@ -138,11 +176,24 @@ export async function recommendEquipment(input: MatchRequest) {
     }
 
     // 3. Equipment specs & farm size fit (15)
-    let specScore = 11;
-    if (reqMatch) specScore = 15;
-    else if (acres <= 2.5 && (row.name.toLowerCase().includes("tiller") || row.name.toLowerCase().includes("mini") || row.price_per_hour <= 550)) {
+    let specScore = 10;
+    if (reqMatch) {
       specScore = 15;
-    } else if (acres > 2.5 && (row.name.toLowerCase().includes("tractor") || row.name.toLowerCase().includes("combine") || row.name.toLowerCase().includes("drone") || row.name.toLowerCase().includes("8-row"))) {
+    } else if (
+      acres <= 2.5 &&
+      (row.name.toLowerCase().includes("tiller") ||
+        row.name.toLowerCase().includes("mini") ||
+        row.name.toLowerCase().includes("reaper") ||
+        row.price_per_hour <= 550)
+    ) {
+      specScore = 15;
+    } else if (
+      acres > 2.5 &&
+      (row.name.toLowerCase().includes("tractor") ||
+        row.name.toLowerCase().includes("combine") ||
+        row.name.toLowerCase().includes("drone") ||
+        row.name.toLowerCase().includes("8-row"))
+    ) {
       specScore = 15;
     }
 
@@ -171,12 +222,22 @@ export async function recommendEquipment(input: MatchRequest) {
     const ratingBonus = row.rating_avg >= 4.7 ? 2 : 1;
     const condScore = condBonus + ratingBonus;
 
+    const score_breakdown: ScoreBreakdown = {
+      activity: actScore,
+      crop: cropScore,
+      specs_fit: specScore,
+      distance: distScore,
+      availability: availScore,
+      budget: budgetScore,
+      condition_rating: condScore,
+    };
+
     const totalScore = Math.min(
       99,
       Math.max(15, actScore + cropScore + specScore + distScore + availScore + budgetScore + condScore)
     );
 
-    const deterministicReason = `${row.name} matches ${input.activity || "your task"} for ${input.cropType || "your crop"} across ${acres} acres. Located ${distanceKm} km away in ${row.district} (${row.condition} condition, rated ${row.rating_avg.toFixed(1)}/5).`;
+    const deterministicReason = `${row.name} scores ${totalScore}/100 for ${input.activity || "your task"} on ${input.cropType || "your crop"} (${acres} acres): ${distanceKm} km from ${input.district}, ${row.condition.toLowerCase()} condition, estimated ₹${estimatedCost.toLocaleString("en-IN")}.`;
 
     return {
       equipment_id: row.id,
@@ -197,6 +258,7 @@ export async function recommendEquipment(input: MatchRequest) {
       distance_km: distanceKm,
       available: availableOnDate,
       match_score: totalScore,
+      score_breakdown,
       reason: deterministicReason,
       is_demo: Boolean(row.is_demo),
     };
@@ -204,10 +266,11 @@ export async function recommendEquipment(input: MatchRequest) {
 
   scored.sort((a, b) => {
     if (a.available !== b.available) return a.available ? -1 : 1;
-    return b.match_score - a.match_score;
+    return b.match_score - a.match_score || a.distance_km - b.distance_km;
   });
 
   const topCandidates = scored.slice(0, 5);
+  const candidateIds = new Set(topCandidates.map((c) => c.equipment_id));
   const ai = getGeminiClient();
 
   if (ai && topCandidates.length > 0) {
@@ -236,56 +299,60 @@ ${JSON.stringify(
   }))
 )}`;
 
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: prompt,
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              summary: { type: Type.STRING },
-              explanations: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    equipment_id: { type: Type.INTEGER },
-                    reason: { type: Type.STRING },
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents: prompt,
+          config: {
+            responseMimeType: "application/json",
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                summary: { type: Type.STRING },
+                explanations: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      equipment_id: { type: Type.INTEGER },
+                      reason: { type: Type.STRING },
+                    },
                   },
                 },
               },
             },
           },
-        },
-      });
+        }),
+        GEMINI_TIMEOUT_MS
+      );
 
-      const parsed = JSON.parse((response.text || "{}").trim()) as {
-        summary?: string;
-        explanations?: Array<{ equipment_id: number; reason: string }>;
-      };
-      if (parsed.explanations && Array.isArray(parsed.explanations)) {
-        const mapById = new Map<number, string>();
-        for (const item of parsed.explanations) {
-          if (item.equipment_id && item.reason) {
-            mapById.set(item.equipment_id, item.reason);
+      const rawJson = JSON.parse((response.text || "{}").trim());
+      const validated = geminiMatchOutputSchema.safeParse(rawJson);
+
+      if (validated.success) {
+        if (validated.data.explanations) {
+          const mapById = new Map<number, string>();
+          for (const item of validated.data.explanations) {
+            if (candidateIds.has(item.equipment_id)) {
+              mapById.set(item.equipment_id, item.reason);
+            }
+          }
+          for (const candidate of topCandidates) {
+            const aiReason = mapById.get(candidate.equipment_id);
+            if (aiReason) candidate.reason = aiReason;
           }
         }
-        for (const candidate of topCandidates) {
-          const aiReason = mapById.get(candidate.equipment_id);
-          if (aiReason) candidate.reason = aiReason;
-        }
-      }
 
-      return {
-        ai_mode: "gemini" as const,
-        summary:
-          parsed.summary ||
-          `Top ${topCandidates.length} verified matches near ${input.district} for ${input.cropType} (${input.activity}).`,
-        recommendations: topCandidates,
-      };
+        return {
+          ai_mode: "gemini" as const,
+          summary:
+            validated.data.summary ||
+            `Top ${topCandidates.length} verified matches near ${input.district} for ${input.cropType} (${input.activity}).`,
+          recommendations: topCandidates,
+        };
+      }
     } catch {
-      // Fallback cleanly to deterministic explanation
+      // Fallback cleanly to deterministic explanation on timeout or API error
     }
   }
 
@@ -532,16 +599,22 @@ export async function getActivityPlan(input: ActivityPlanRequest) {
   const totalBudgetWithOptional = steps.reduce((sum, s) => sum + s.estimated_cost, 0);
 
   let advisoryNote = `Recommended ${steps.length}-stage mechanization sequence for ${input.cropType} (${input.activity}) on ${acres} acres near ${input.district}.`;
+  let aiMode: "gemini" | "fallback" = "fallback";
 
   const ai = getGeminiClient();
   if (ai) {
     try {
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: `Give a practical 2-sentence Tamil Nadu agronomy tip for a farmer performing "${input.activity}" for "${input.cropType}" on ${acres} acres in ${input.district}, referencing this equipment sequence: ${steps.map((s) => s.equipment_type).join(" -> ")}.`,
-      });
-      if (response.text?.trim()) {
-        advisoryNote = response.text.trim();
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents: `Give a practical 2-sentence Tamil Nadu agronomy tip for a farmer performing "${input.activity}" for "${input.cropType}" on ${acres} acres in ${input.district}, referencing this equipment sequence: ${steps.map((s) => s.equipment_type).join(" -> ")}.`,
+        }),
+        GEMINI_TIMEOUT_MS
+      );
+      const text = response.text?.trim();
+      if (text && text.length >= 10) {
+        advisoryNote = text.slice(0, 500);
+        aiMode = "gemini";
       }
     } catch {
       // keep deterministic note
@@ -549,7 +622,7 @@ export async function getActivityPlan(input: ActivityPlanRequest) {
   }
 
   return {
-    ai_mode: ai ? "gemini" : "fallback",
+    ai_mode: aiMode,
     crop_type: input.cropType,
     activity: input.activity,
     farm_size_acres: acres,
@@ -572,14 +645,13 @@ export async function processFarmVoiceQuery(input: {
   const targetCoord = DISTRICT_COORDS[district] || DISTRICT_COORDS.Thanjavur;
   const rows = getAllActiveEquipment();
 
-  // Detect district mentioned in Tamil or English
   const districtAliases: Record<string, string[]> = {
-    Thanjavur: ["thanjavur", "தஞ்சாவூர்", "தஞ்சை"],
+    Thanjavur: ["thanjavur", "தஞ்சாவூர்", "தஞ்சாவூ", "தஞ்சை"],
     Trichy: ["trichy", "tiruchirappalli", "திருச்சி"],
     Madurai: ["madurai", "மதுரை"],
-    Coimbatore: ["coimbatore", "kovai", "கோவை", "கோயம்புத்தூர்"],
-    Salem: ["salem", "சேலம்"],
-    Erode: ["erode", "ஈரோடு"],
+    Coimbatore: ["coimbatore", "kovai", "கோவை", "கோயம்புத்தூர்", "கோயம்புத்தூ"],
+    Salem: ["salem", "சேலம்", "சேலத்"],
+    Erode: ["erode", "ஈரோடு", "ஈரோட்"],
     Chennai: ["chennai", "சென்னை"],
   };
   let detectedDistrict = district;
@@ -591,7 +663,6 @@ export async function processFarmVoiceQuery(input: {
   }
   const activeCoord = DISTRICT_COORDS[detectedDistrict] || targetCoord;
 
-  // Map Tamil & English agricultural keywords to equipment matching
   const keywordGroups: Array<{ terms: string[]; matchers: string[] }> = [
     { terms: ["அறுவடை", "harvest", "combine", "reaper", "நெல் அறுவடை"], matchers: ["harvester", "reaper", "thresher"] },
     { terms: ["டிராக்டர்", "tractor", "உழவு", "நிலம்", "ரோட்டாவேட்டர்", "rotavator", "plough"], matchers: ["tractor", "rotavator", "plough", "cultivator", "tiller"] },
@@ -651,19 +722,21 @@ export async function processFarmVoiceQuery(input: {
   ];
 
   const isTamil = input.language === "ta" || /[\u0B80-\u0BFF]/.test(q);
+  const topLead = topMatches[0];
 
   let replyText = isTamil
-    ? `${detectedDistrict} பகுதிக்கு அருகில் உங்கள் தேவைக்கு ஏற்ற ${topMatches.length} இயந்திரங்கள் கிடைக்கின்றன. கீழே உள்ள இயந்திரங்களின் வாடகை மற்றும் தூரத்தைப் பார்த்து நேரடியாக முன்பதிவு செய்யலாம்.`
-    : `Found ${topMatches.length} verified agricultural machines near ${detectedDistrict} matching your request. Review the rates and distances below to send a booking request.`;
+    ? `${detectedDistrict} பகுதிக்கு அருகில் உங்கள் தேவைக்கு ஏற்ற ${topMatches.length} இயந்திரங்கள் கிடைக்கின்றன. குறிப்பாக ${topLead ? `${topLead.tamil_name} (₹${topLead.price_per_hour}/மணி, ${topLead.distance_km} கி.மீ)` : "பொருத்தமான இயந்திரம்"} நேரடியாக முன்பதிவு செய்ய தயாராக உள்ளது.`
+    : `Found ${topMatches.length} verified agricultural machines near ${detectedDistrict}. Top match: ${topLead ? `${topLead.name} at ₹${topLead.price_per_hour}/hr (${topLead.distance_km} km away)` : "ready to book"}.`;
 
   let aiMode: "gemini" | "fallback" = "fallback";
   const ai = getGeminiClient();
 
   if (ai) {
     try {
-      const response = await ai.models.generateContent({
-        model: "gemini-4-hydrogen",
-        contents: `You are Farm Voice AI, a warm and practical agricultural machinery assistant for Tamil Nadu farmers.
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: "gemini-4-hydrogen",
+          contents: `You are Farm Voice AI, a warm and practical agricultural machinery assistant for Tamil Nadu farmers.
 User question: "${q}"
 Preferred response language: ${isTamil ? "Tamil (தமிழ்)" : "English"}
 Detected location: ${detectedDistrict}
@@ -681,9 +754,12 @@ ${JSON.stringify(
 )}
 
 Respond in ${isTamil ? "clear, natural Tamil" : "clear, simple English"} in 3-4 concise sentences: directly answer the farmer's question, recommend the best matching machine(s) with exact INR rates, and mention how to book on FarmShare AI.`,
-      });
-      if (response.text?.trim()) {
-        replyText = response.text.trim();
+        }),
+        GEMINI_TIMEOUT_MS
+      );
+      const text = response.text?.trim();
+      if (text && text.length >= 10) {
+        replyText = text.slice(0, 800);
         aiMode = "gemini";
       }
     } catch {

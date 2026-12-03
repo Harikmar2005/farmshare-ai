@@ -57,15 +57,16 @@ export function Navbar({
         </button>
 
         {/* Zone 2: 5 concise single-line text nav links */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+        <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-6 text-sm font-medium">
           {navItems.map((item) => {
             const active = activeSection === item.id;
             return (
               <button
                 key={item.id}
                 type="button"
+                aria-current={active ? "page" : undefined}
                 onClick={() => handleSelect(item.id)}
-                className={`py-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors border-b-2 ${
+                className={`py-1 whitespace-nowrap shrink-0 cursor-pointer transition-colors border-b-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#15803D] ${
                   active
                     ? "text-[#15803D] border-[#15803D]"
                     : "text-slate-600 border-transparent hover:text-slate-900"
@@ -84,7 +85,7 @@ export function Navbar({
               type="button"
               onClick={onLogout}
               title={`Signed in as ${user.full_name} (${user.role})`}
-              className="px-4 py-2 text-xs font-semibold text-[#14532D] bg-[#DCFCE7] hover:bg-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-[#14532D] bg-[#DCFCE7] hover:bg-emerald-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#15803D]"
             >
               {user.full_name.split(" ")[0]} · Sign Out
             </button>
@@ -92,7 +93,7 @@ export function Navbar({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="px-4 py-2 text-xs font-semibold text-white bg-[#15803D] hover:bg-[#14532D] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className="px-4 py-2 text-xs font-semibold text-white bg-[#15803D] hover:bg-[#14532D] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#15803D]"
             >
               Sign In
             </button>
@@ -101,6 +102,7 @@ export function Navbar({
           <button
             type="button"
             aria-label="Toggle navigation menu"
+            aria-expanded={mobileOpen}
             onClick={() => setMobileOpen((prev) => !prev)}
             className="md:hidden p-2 text-slate-700 hover:text-slate-900 rounded-lg cursor-pointer"
           >

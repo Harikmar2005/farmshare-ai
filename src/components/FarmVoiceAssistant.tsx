@@ -60,18 +60,25 @@ export function FarmVoiceAssistant({
 
   const runVoiceQuery = async (text: string) => {
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed || loading) return;
     setQuery(trimmed);
     setLoading(true);
     setError("");
     try {
       const res = await apiFetch<VoiceResponse>("/api/ai/voice", {
         method: "POST",
+        dedupeKey: `voice:${language}:${district}:${trimmed}`,
         body: JSON.stringify({ query: trimmed, language, district }),
       });
       setResponse(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Voice assistant error");
+      setError(
+        err instanceof Error
+          ? err.message
+          : language === "ta"
+          ? "சேவை தற்காலிகமாக கிடைக்கவில்லை. மீண்டும் முயற்சிக்கவும்."
+          : "Voice assistant could not process your request right now."
+      );
     } finally {
       setLoading(false);
     }
@@ -167,21 +174,27 @@ export function FarmVoiceAssistant({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg shrink-0 self-start">
+        <div
+          role="group"
+          aria-label={language === "ta" ? "மொழி தேர்வு" : "Select language"}
+          className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg shrink-0 self-start"
+        >
           <button
             type="button"
+            aria-pressed={language === "ta"}
             onClick={() => setLanguage("ta")}
             className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
-              language === "ta" ? "bg-white text-[#14532D] shadow-xs" : "text-slate-600"
+              language === "ta" ? "bg-white text-[#14532D] shadow-xs" : "text-slate-700"
             }`}
           >
             தமிழ் (Tamil)
           </button>
           <button
             type="button"
+            aria-pressed={language === "en"}
             onClick={() => setLanguage("en")}
             className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
-              language === "en" ? "bg-white text-[#14532D] shadow-xs" : "text-slate-600"
+              language === "en" ? "bg-white text-[#14532D] shadow-xs" : "text-slate-700"
             }`}
           >
             English
@@ -191,21 +204,30 @@ export function FarmVoiceAssistant({
 
       <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
         <div className="flex flex-col sm:flex-row gap-3">
-          <select
-            value={district}
-            onChange={(e) => setDistrict(e.target.value)}
-            aria-label="Your District"
-            className="px-3 py-2.5 text-sm border border-slate-300 rounded-lg bg-white sm:w-44"
-          >
-            {DISTRICTS.map((d) => (
-              <option key={d} value={d}>
-                {d}
-              </option>
-            ))}
-          </select>
+          <div>
+            <label htmlFor="voice-district" className="sr-only">
+              {language === "ta" ? "மாவட்டம்" : "Your District"}
+            </label>
+            <select
+              id="voice-district"
+              value={district}
+              onChange={(e) => setDistrict(e.target.value)}
+              className="w-full px-3 py-2.5 text-sm border border-slate-300 rounded-lg bg-white sm:w-44"
+            >
+              {DISTRICTS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </div>
 
           <div className="flex-1 flex gap-2">
+            <label htmlFor="voice-query-input" className="sr-only">
+              {language === "ta" ? "உங்கள் விவசாய கேள்வி" : "Your farming equipment question"}
+            </label>
             <input
+              id="voice-query-input"
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -226,15 +248,23 @@ export function FarmVoiceAssistant({
             <button
               type="button"
               onClick={toggleSpeechInput}
-              aria-label={listening ? "Stop listening" : "Start voice input"}
+              aria-label={listening ? "Stop voice listening" : "Start voice input"}
               className={`px-4 py-2.5 rounded-lg text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0 ${
                 listening
                   ? "bg-red-600 text-white"
                   : "bg-[#DCFCE7] text-[#14532D] hover:bg-emerald-200"
               }`}
             >
-              {listening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
-              <span className="hidden sm:inline">{listening ? "Listening..." : "Speak"}</span>
+              {listening ? <MicOff className="w-4 h-4" aria-hidden="true" /> : <Mic className="w-4 h-4" aria-hidden="true" />}
+              <span className="hidden sm:inline">
+                {listening
+                  ? language === "ta"
+                    ? "கேட்கிறது..."
+                    : "Listening..."
+                  : language === "ta"
+                  ? "பேசுக"
+                  : "Speak"}
+              </span>
             </button>
 
             <button
@@ -243,14 +273,14 @@ export function FarmVoiceAssistant({
               onClick={() => void runVoiceQuery(query)}
               className="px-4 py-2.5 bg-[#15803D] hover:bg-[#14532D] disabled:bg-slate-300 text-white rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
             >
-              <Send className="w-4 h-4" />
-              <span>{loading ? "..." : "Ask"}</span>
+              <Send className="w-4 h-4" aria-hidden="true" />
+              <span>{loading ? "..." : language === "ta" ? "கேள்" : "Ask"}</span>
             </button>
           </div>
         </div>
 
         <div>
-          <div className="text-xs text-slate-500 mb-2">
+          <div className="text-xs text-slate-600 mb-2">
             {language === "ta" ? "மாதிரி தமிழ் கட்டளைகள்:" : "Sample questions:"}
           </div>
           <div className="flex flex-wrap gap-2">
@@ -269,74 +299,80 @@ export function FarmVoiceAssistant({
       </div>
 
       {error && (
-        <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
+        <div role="alert" className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
           {error}
         </div>
       )}
 
-      {response && (
-        <div className="space-y-5">
-          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div className="text-xs text-slate-500">
-                  {response.detected_district} · {response.ai_mode === "gemini" ? "Gemini Tamil Assistant" : "Smart Keyword Assistant"}
-                </div>
-                <p className="text-base text-slate-900 mt-1.5 leading-relaxed">{response.reply}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => speakReply(response.reply, response.language)}
-                className="px-3 py-1.5 text-xs font-medium bg-[#DCFCE7] text-[#14532D] rounded-lg inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
-              >
-                <Volume2 className="w-3.5 h-3.5" />
-                Listen
-              </button>
-            </div>
-
-            <div className="pt-3 border-t border-slate-200">
-              <div className="text-xs font-semibold text-slate-700 mb-2">
-                {response.language === "ta" ? "முன்பதிவு படிகள்:" : "How to Book:"}
-              </div>
-              <ol className="space-y-1 text-xs text-slate-600 list-decimal list-inside">
-                {response.booking_steps.map((st, idx) => (
-                  <li key={idx}>{st}</li>
-                ))}
-              </ol>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {response.equipment.map((item) => (
-              <div
-                key={item.id}
-                className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between gap-4"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs text-slate-500">
-                    {item.category_name} · {item.town}, {item.district} · {item.distance_km} km
+      <div aria-live="polite">
+        {response && (
+          <div className="space-y-5">
+            <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <div className="text-xs text-slate-600">
+                    {response.detected_district} ·{" "}
+                    {response.ai_mode === "gemini"
+                      ? "Gemini Tamil Assistant"
+                      : "Smart Keyword Assistant"}
                   </div>
-                  <div className="text-sm font-semibold text-slate-900 mt-0.5 truncate">
-                    {item.name}
-                  </div>
-                  <div className="text-xs text-[#15803D] truncate">{item.tamil_name}</div>
-                  <div className="text-xs font-mono tabular-nums text-slate-800 mt-1">
-                    ₹{item.price_per_hour}/hr · ₹{item.price_per_day}/day
-                  </div>
+                  <p className="text-base text-slate-900 mt-1.5 leading-relaxed">{response.reply}</p>
                 </div>
                 <button
                   type="button"
-                  onClick={() => onSelectEquipment(item.id)}
-                  className="px-3.5 py-2 bg-[#15803D] hover:bg-[#14532D] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  onClick={() => speakReply(response.reply, response.language)}
+                  aria-label={language === "ta" ? "பதிலைக் கேட்கவும்" : "Listen to reply"}
+                  className="px-3 py-1.5 text-xs font-medium bg-[#DCFCE7] text-[#14532D] rounded-lg inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
-                  Book
-                  <ArrowRight className="w-3.5 h-3.5" />
+                  <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                  {language === "ta" ? "கேள்" : "Listen"}
                 </button>
               </div>
-            ))}
+
+              <div className="pt-3 border-t border-slate-200">
+                <div className="text-xs font-semibold text-slate-700 mb-2">
+                  {response.language === "ta" ? "முன்பதிவு படிகள்:" : "How to Book:"}
+                </div>
+                <ol className="space-y-1 text-xs text-slate-700 list-decimal list-inside">
+                  {response.booking_steps.map((st, idx) => (
+                    <li key={idx}>{st}</li>
+                  ))}
+                </ol>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {response.equipment.map((item) => (
+                <div
+                  key={item.id}
+                  className="bg-white border border-slate-200 rounded-xl p-4 flex items-center justify-between gap-4"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs text-slate-600">
+                      {item.category_name} · {item.town}, {item.district} · {item.distance_km} km
+                    </div>
+                    <div className="text-sm font-semibold text-slate-900 mt-0.5 truncate">
+                      {item.name}
+                    </div>
+                    <div className="text-xs text-[#15803D] truncate">{item.tamil_name}</div>
+                    <div className="text-xs font-mono tabular-nums text-slate-800 mt-1">
+                      ₹{item.price_per_hour}/hr · ₹{item.price_per_day}/day
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onSelectEquipment(item.id)}
+                    className="px-3.5 py-2 bg-[#15803D] hover:bg-[#14532D] text-white text-xs font-semibold rounded-lg inline-flex items-center gap-1 shrink-0 cursor-pointer"
+                  >
+                    {language === "ta" ? "முன்பதிவு" : "Book"}
+                    <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </section>
   );
 }

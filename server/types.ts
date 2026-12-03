@@ -1,0 +1,79 @@
+export type UserRole = "farmer" | "owner" | "admin";
+export type BookingStatus = "Pending" | "Accepted" | "Rejected" | "Completed" | "Cancelled";
+export type EquipmentCondition = "Excellent" | "Good" | "Fair";
+export type EquipmentStatus = "active" | "paused" | "flagged";
+
+export interface UserRow {
+  id: number;
+  full_name: string;
+  email: string;
+  phone: string;
+  password_hash: string;
+  role: UserRole;
+  language_pref: string;
+  is_demo: number;
+  is_active: number;
+  created_at: string;
+}
+
+export interface SafeUserRow {
+  id: number;
+  full_name: string;
+  email: string;
+  phone: string;
+  role: UserRole;
+  language_pref: string;
+  is_demo: number;
+  is_active: number;
+  created_at: string;
+}
+
+export interface EquipmentQueryRow {
+  id: number;
+  owner_id: number;
+  category_id: number;
+  category_name: string;
+  category_slug: string;
+  category_tamil_name: string;
+  name: string;
+  tamil_name: string;
+  description: string;
+  image_url: string;
+  image_kind: string;
+  price_per_hour: number;
+  price_per_day: number;
+  village: string;
+  town: string;
+  district: string;
+  latitude: number;
+  longitude: number;
+  condition: EquipmentCondition;
+  specifications_json: string;
+  suitable_crops_json: string;
+  suitable_activities_json: string;
+  is_available: number;
+  status: EquipmentStatus;
+  is_demo: number;
+  owner_name: string;
+  owner_phone: string;
+  business_name: string;
+  verification_status: string;
+  rating_avg: number;
+  total_reviews: number;
+}
+
+export interface BookingRow {
+  id: number;
+  equipment_id: number;
+  farmer_id: number;
+  owner_id: number;
+  booking_date: string;
+  duration_type: "hours" | "days";
+  duration_value: number;
+  total_price: number;
+  notes: string;
+  status: BookingStatus;
+  is_simulated: number;
+  created_at: string;
+  updated_at: string;
+}

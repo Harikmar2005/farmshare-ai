@@ -6,6 +6,7 @@ interface EquipmentVisualProps {
   imageKind?: string;
   name: string;
   categorySlug?: string;
+  lowBandwidth?: boolean;
   className?: string;
 }
 
@@ -36,17 +37,19 @@ export function EquipmentVisual({
   imageKind,
   name,
   categorySlug,
+  lowBandwidth = false,
   className = "w-full h-48",
 }: EquipmentVisualProps) {
   const [failed, setFailed] = useState(false);
 
-  if (failed || !imageUrl) {
+  if (lowBandwidth || failed || !imageUrl) {
     return (
       <div
         className={`${className} bg-[#EEF4E9] flex flex-col items-center justify-center p-4 text-center border-b border-slate-200`}
+        aria-label={lowBandwidth ? `${name} (low-bandwidth icon preview)` : name}
       >
         <CategoryGlyph slug={categorySlug} />
-        <span className="mt-2 text-xs font-medium text-slate-600 line-clamp-2 max-w-[200px]">
+        <span className="mt-2 text-xs font-medium text-slate-700 line-clamp-2 max-w-[200px]">
           {name}
         </span>
       </div>
@@ -58,6 +61,7 @@ export function EquipmentVisual({
       <img
         src={imageUrl}
         alt={name}
+        loading="lazy"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         className="w-full h-full object-cover"

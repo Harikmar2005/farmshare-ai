@@ -1,7 +1,9 @@
 import Database from "better-sqlite3";
 import path from "path";
 
-const DB_PATH = path.resolve(process.cwd(), "farmshare.db");
+const DB_PATH = process.env.FARMSHARE_DB_PATH
+  ? path.resolve(process.env.FARMSHARE_DB_PATH)
+  : path.resolve(process.cwd(), "farmshare.db");
 
 export const db = new Database(DB_PATH);
 db.pragma("journal_mode = WAL");
@@ -154,9 +156,15 @@ export function initSchema(): void {
 
     CREATE INDEX IF NOT EXISTS idx_equipment_category ON equipment(category_id);
     CREATE INDEX IF NOT EXISTS idx_equipment_district ON equipment(district);
+    CREATE INDEX IF NOT EXISTS idx_equipment_status_dist_cat ON equipment(status, district, category_id);
+    CREATE INDEX IF NOT EXISTS idx_equipment_owner ON equipment(owner_id);
     CREATE INDEX IF NOT EXISTS idx_bookings_equipment_date ON bookings(equipment_id, booking_date);
+    CREATE INDEX IF NOT EXISTS idx_bookings_status_date ON bookings(status, booking_date);
     CREATE INDEX IF NOT EXISTS idx_bookings_farmer ON bookings(farmer_id);
     CREATE INDEX IF NOT EXISTS idx_bookings_owner ON bookings(owner_id);
+    CREATE INDEX IF NOT EXISTS idx_users_role_active ON users(role, is_active);
+    CREATE INDEX IF NOT EXISTS idx_reviews_equipment ON reviews(equipment_id);
+    CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read);
   `);
 }
 

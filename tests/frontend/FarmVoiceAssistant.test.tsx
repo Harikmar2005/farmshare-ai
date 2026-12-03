@@ -1,0 +1,69 @@
+// @vitest-environment jsdom
+import { describe, it, expect, vi, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { FarmVoiceAssistant } from "../../src/components/FarmVoiceAssistant.tsx";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("FarmVoiceAssistant Tamil and English interaction", () => {
+  it("submits Tamil sample query and renders assistant reply and booking steps", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        ai_mode: "fallback",
+        language: "ta",
+        detected_district: "Thanjavur",
+        reply: "தஞ்சாவூர் பகுதிக்கு அருகில் நெல் அறுவடை இயந்திரம் தயாராக உள்ளது.",
+        booking_steps: [
+          "கீழே உள்ள பொருத்தமான இயந்திரத்தைத் தேர்ந்தெடுக்கவும்.",
+          "தேதி மற்றும் நேரத்தைத் தேர்வு செய்யவும்.",
+          "முன்பதிவு அனுப்பவும்.",
+        ],
+        equipment: [
+          {
+            id: 19,
+            name: "Kubota DC-70G Track Combine Harvester",
+            tamil_name: "குபோட்டா கம்பைன் நெல் அறுவடை இயந்திரம்",
+            category_name: "Harvesting",
+            district: "Thanjavur",
+            town: "Thanjavur",
+            distance_km: 19.6,
+            price_per_hour: 1850,
+            price_per_day: 12500,
+            image_url: "/src/assets/images/equip_combine_harvester_1796303239072.jpg",
+            is_available: true,
+          },
+        ],
+      }),
+    } as Response);
+
+    const onSelectEquipment = vi.fn();
+    render(<FarmVoiceAssistant defaultDistrict="Thanjavur" onSelectEquipment={onSelectEquipment} />);
+
+    fireEvent.click(screen.getByText("எனக்கு நெல் அறுவடைக்கு இயந்திரம் வேண்டும்"));
+
+    await waitFor(() =>
+      expect(
+        screen.getByText(/தஞ்சாவூர் பகுதிக்கு அருகில் நெல் அறுவடை இயந்திரம் தயாராக உள்ளது/)
+      ).toBeInTheDocument()
+    );
+    expect(screen.getByText("Kubota DC-70G Track Combine Harvester")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /முன்பதிவு/ }));
+    expect(onSelectEquipment).toHaveBeenCalledWith(19);
+  });
+
+  it("switches to English and surfaces speech-unsupported notice cleanly", () => {
+    render(<FarmVoiceAssistant onSelectEquipment={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    expect(
+      screen.getByText(/Bilingual Tamil & English Agricultural Machinery Assistant/)
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /Start voice input/i }));
+    expect(screen.getByRole("alert")).toHaveTextContent(/Speech recognition is not supported/i);
+  });
+});

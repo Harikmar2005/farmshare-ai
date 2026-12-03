@@ -16,6 +16,7 @@ export default function App() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [selectedEquipmentId, setSelectedEquipmentId] = useState<number | null>(null);
   const [refreshSignal, setRefreshSignal] = useState(0);
+  const [lowBandwidth, setLowBandwidth] = useState(false);
 
   const farmerProfile =
     user?.role === "farmer" ? (user.profile as FarmerProfile | null) : null;
@@ -33,6 +34,13 @@ export default function App() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8FAF5] text-slate-900">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:bg-[#14532D] focus:text-white focus:rounded-lg focus:text-xs focus:font-semibold"
+      >
+        Skip to main content
+      </a>
+
       <Navbar
         activeSection={activeSection}
         onNavigate={setActiveSection}
@@ -41,10 +49,12 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      <main className="flex-1">
+      <main id="main-content" className="flex-1">
         {activeSection === "marketplace" && (
           <MarketplaceView
             defaultDistrict={farmerProfile?.district || "All"}
+            lowBandwidth={lowBandwidth}
+            onToggleLowBandwidth={() => setLowBandwidth((prev) => !prev)}
             onSelectEquipment={setSelectedEquipmentId}
             onNavigate={setActiveSection}
           />
@@ -55,6 +65,7 @@ export default function App() {
             defaultDistrict={farmerProfile?.district || "Thanjavur"}
             defaultAcres={farmerProfile?.farm_size_acres || 3}
             defaultCrop={farmerProfile?.primary_crops?.split(",")[0]?.trim() || "Paddy"}
+            lowBandwidth={lowBandwidth}
             onSelectEquipment={setSelectedEquipmentId}
           />
         )}
@@ -86,7 +97,7 @@ export default function App() {
       </main>
 
       <footer className="bg-white border-t border-slate-200 mt-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-600">
           <div className="inline-flex items-center gap-2">
             <img
               src="/assets/aistudio/__585f7af6.jpeg"
@@ -110,6 +121,7 @@ export default function App() {
       <EquipmentModal
         equipmentId={selectedEquipmentId}
         user={user}
+        lowBandwidth={lowBandwidth}
         onClose={() => setSelectedEquipmentId(null)}
         onOpenAuth={() => {
           setSelectedEquipmentId(null);

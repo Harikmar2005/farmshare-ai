@@ -1,0 +1,145 @@
+import { z } from "zod";
+
+export const strongPasswordSchema = z
+  .string()
+  .min(8, "Password must be at least 8 characters long.")
+  .max(128, "Password must not exceed 128 characters.")
+  .regex(/[A-Za-z]/, "Password must contain at least one letter.")
+  .regex(/[0-9]/, "Password must contain at least one number.");
+
+export const registerSchema = z.object({
+  full_name: z.string().trim().min(2, "Full name is required.").max(120),
+  email: z.string().trim().email("Valid email address is required.").max(160),
+  phone: z
+    .string()
+    .trim()
+    .min(8, "Valid phone number is required.")
+    .max(24),
+  password: strongPasswordSchema,
+  role: z.enum(["farmer", "owner"]),
+  district: z.string().trim().min(2).max(80).default("Thanjavur"),
+  town: z.string().trim().max(120).optional(),
+  village: z.string().trim().max(120).optional(),
+  farm_size_acres: z.coerce.number().min(0.1).max(1000).optional(),
+  primary_crops: z.string().trim().max(255).optional(),
+  business_name: z.string().trim().max(180).optional(),
+});
+
+export const loginSchema = z.object({
+  email: z.string().trim().email("Valid email is required."),
+  password: z.string().min(1, "Password is required.").max(128),
+});
+
+export const demoLoginSchema = z.object({
+  userId: z.coerce.number().int().positive("Valid demo user ID is required."),
+});
+
+export const updateProfileSchema = z.object({
+  full_name: z.string().trim().min(2).max(120).optional(),
+  phone: z.string().trim().min(8).max(24).optional(),
+  district: z.string().trim().min(2).max(80).optional(),
+  town: z.string().trim().max(120).optional(),
+  village: z.string().trim().max(120).optional(),
+  farm_size_acres: z.coerce.number().min(0.1).max(1000).optional(),
+  primary_crops: z.string().trim().max(255).optional(),
+  business_name: z.string().trim().max(180).optional(),
+});
+
+export const createEquipmentSchema = z.object({
+  category_id: z.coerce.number().int().positive(),
+  name: z.string().trim().min(3).max(180),
+  tamil_name: z.string().trim().max(200).optional(),
+  description: z.string().trim().min(10).max(2000),
+  image_url: z.string().trim().max(255).optional(),
+  price_per_hour: z.coerce.number().min(50).max(50000),
+  price_per_day: z.coerce.number().min(200).max(250000),
+  village: z.string().trim().max(120).optional(),
+  town: z.string().trim().max(120).optional(),
+  district: z.string().trim().min(2).max(80),
+  condition: z.enum(["Excellent", "Good", "Fair"]).default("Excellent"),
+  specifications: z.record(z.string(), z.string()).optional(),
+  suitable_crops: z.array(z.string().trim().max(60)).max(20).optional(),
+  suitable_activities: z.array(z.string().trim().max(80)).max(20).optional(),
+});
+
+export const updateEquipmentSchema = z.object({
+  name: z.string().trim().min(3).max(180).optional(),
+  description: z.string().trim().min(10).max(2000).optional(),
+  price_per_hour: z.coerce.number().min(50).max(50000).optional(),
+  price_per_day: z.coerce.number().min(200).max(250000).optional(),
+  condition: z.enum(["Excellent", "Good", "Fair"]).optional(),
+  is_available: z.boolean().optional(),
+  district: z.string().trim().min(2).max(80).optional(),
+  town: z.string().trim().max(120).optional(),
+  village: z.string().trim().max(120).optional(),
+});
+
+export const availabilitySchema = z.object({
+  blocked_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD format."),
+  reason: z.string().trim().max(200).optional(),
+  unblock: z.boolean().optional(),
+});
+
+export const createBookingSchema = z.object({
+  equipment_id: z.coerce.number().int().positive(),
+  booking_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Booking date must be YYYY-MM-DD."),
+  duration_type: z.enum(["hours", "days"]),
+  duration_value: z.coerce.number().int().min(1).max(30),
+  notes: z.string().trim().max(500).optional(),
+});
+
+export const bookingStatusSchema = z.object({
+  status: z.enum(["Pending", "Accepted", "Rejected", "Completed", "Cancelled"]),
+});
+
+export const reviewSchema = z.object({
+  booking_id: z.coerce.number().int().positive(),
+  rating: z.coerce.number().int().min(1).max(5),
+  comment: z.string().trim().min(3, "Please provide a short review comment.").max(800),
+});
+
+export const reportSchema = z.object({
+  equipment_id: z.coerce.number().int().positive(),
+  reason: z.string().trim().min(3).max(180),
+  details: z.string().trim().max(1000).optional(),
+});
+
+export const adminVerificationSchema = z.object({
+  decision: z.enum(["approved", "rejected"]),
+});
+
+export const adminReportSchema = z.object({
+  status: z.enum(["open", "resolved", "dismissed"]),
+  flagEquipment: z.boolean().optional(),
+});
+
+export const adminUserStatusSchema = z.object({
+  is_active: z.boolean(),
+});
+
+export const adminEquipmentStatusSchema = z.object({
+  status: z.enum(["active", "paused", "flagged"]),
+});
+
+export const aiMatchSchema = z.object({
+  cropType: z.string().trim().min(1).max(80).default("Paddy"),
+  activity: z.string().trim().min(1).max(120).default("Paddy field preparation"),
+  requiredEquipment: z.string().trim().max(120).optional(),
+  farmSizeAcres: z.coerce.number().min(0.1).max(1000).default(2.5),
+  district: z.string().trim().min(2).max(80).default("Thanjavur"),
+  requiredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  budget: z.coerce.number().min(0).max(500000).optional(),
+});
+
+export const aiActivityPlanSchema = z.object({
+  cropType: z.string().trim().min(1).max(80).default("Paddy"),
+  activity: z.string().trim().min(1).max(120).default("Paddy field preparation"),
+  farmSizeAcres: z.coerce.number().min(0.1).max(1000).default(2.5),
+  district: z.string().trim().min(2).max(80).default("Thanjavur"),
+});
+
+export const aiVoiceSchema = z.object({
+  query: z.string().trim().min(1, "Please speak or enter a farming question.").max(500),
+  language: z.enum(["ta", "en"]).default("ta"),
+  district: z.string().trim().max(80).optional(),
+});

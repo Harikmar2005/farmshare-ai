@@ -1,5 +1,6 @@
 // Authentication token is held strictly in JS module memory (never localStorage/sessionStorage).
 let authToken: string | null = null;
+const inFlightRequests = new Map<string, Promise<unknown>>();
 
 export function setAuthToken(token: string | null): void {
   authToken = token;
@@ -9,26 +10,45 @@ export function getAuthToken(): string | null {
   return authToken;
 }
 
-export async function apiFetch<T>(
-  url: string,
-  options: RequestInit = {}
-): Promise<T> {
-  const headers = new Headers(options.headers || {});
-  if (authToken) {
-    headers.set("Authorization", `Bearer ${authToken}`);
-  }
-  if (!(options.body instanceof FormData) && !headers.has("Content-Type") && options.body) {
-    headers.set("Content-Type", "application/json");
+export interface ApiFetchOptions extends RequestInit {
+  dedupeKey?: string;
+}
+
+export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): Promise<T> {
+  const { dedupeKey, ...fetchOptions } = options;
+
+  if (dedupeKey && inFlightRequests.has(dedupeKey)) {
+    return inFlightRequests.get(dedupeKey) as Promise<T>;
   }
 
-  const res = await fetch(url, {
-    ...options,
-    headers,
+  const exec = async (): Promise<T> => {
+    const headers = new Headers(fetchOptions.headers || {});
+    if (authToken) {
+      headers.set("Authorization", `Bearer ${authToken}`);
+    }
+    if (!(fetchOptions.body instanceof FormData) && !headers.has("Content-Type") && fetchOptions.body) {
+      headers.set("Content-Type", "application/json");
+    }
+
+    const res = await fetch(url, {
+      ...fetchOptions,
+      headers,
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
+    }
+    return data as T;
+  };
+
+  if (!dedupeKey) {
+    return exec();
+  }
+
+  const promise = exec().finally(() => {
+    inFlightRequests.delete(dedupeKey);
   });
-
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
-  }
-  return data as T;
+  inFlightRequests.set(dedupeKey, promise);
+  return promise;
 }

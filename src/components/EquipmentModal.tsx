@@ -7,6 +7,7 @@ import { EquipmentVisual } from "./EquipmentVisual.tsx";
 interface EquipmentModalProps {
   equipmentId: number | null;
   user: UserAccount | null;
+  lowBandwidth?: boolean;
   onClose: () => void;
   onOpenAuth: () => void;
   onBookingCreated: () => void;
@@ -28,6 +29,7 @@ interface EquipmentDetailResponse {
 export function EquipmentModal({
   equipmentId,
   user,
+  lowBandwidth = false,
   onClose,
   onOpenAuth,
   onBookingCreated,
@@ -55,16 +57,33 @@ export function EquipmentModal({
       setDetail(null);
       return;
     }
+    const controller = new AbortController();
     setLoading(true);
     setBookingError("");
     setBookingSuccess("");
     setShowReport(false);
     setReportMsg("");
-    apiFetch<EquipmentDetailResponse>(`/api/equipment/${equipmentId}`)
+    apiFetch<EquipmentDetailResponse>(`/api/equipment/${equipmentId}`, {
+      signal: controller.signal,
+    })
       .then((data) => setDetail(data))
-      .catch(() => setDetail(null))
+      .catch((err) => {
+        if ((err as { name?: string })?.name !== "AbortError") {
+          setDetail(null);
+        }
+      })
       .finally(() => setLoading(false));
-  }, [equipmentId]);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => {
+      controller.abort();
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [equipmentId, onClose]);
 
   if (!equipmentId) return null;
 
@@ -83,6 +102,7 @@ export function EquipmentModal({
 
   const handleBook = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     if (!user) {
       onOpenAuth();
       return;
@@ -97,6 +117,7 @@ export function EquipmentModal({
     try {
       const res = await apiFetch<{ id: number; total_price: number }>("/api/bookings", {
         method: "POST",
+        dedupeKey: `book:${eq!.id}:${bookingDate}:${durationType}:${durationValue}`,
         body: JSON.stringify({
           equipment_id: eq!.id,
           booking_date: bookingDate,
@@ -109,7 +130,6 @@ export function EquipmentModal({
         `Simulated booking #${res.id} sent for ₹${res.total_price.toLocaleString("en-IN")}. Owner will review shortly.`
       );
       onBookingCreated();
-      // Refresh availability dates
       const refreshed = await apiFetch<EquipmentDetailResponse>(`/api/equipment/${eq!.id}`);
       setDetail(refreshed);
     } catch (err) {
@@ -143,29 +163,36 @@ export function EquipmentModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="equipment-modal-title"
+      className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
+    >
       <div className="bg-white border border-slate-200 rounded-xl w-full max-w-4xl max-h-[92vh] overflow-y-auto shadow-lg">
         <div className="sticky top-0 z-10 bg-white border-b border-slate-200 px-6 py-4 flex items-center justify-between">
           <div className="min-w-0">
-            <p className="text-xs text-slate-500">
-              {eq ? `${eq.category_name} · ${eq.district} ${eq.is_demo ? "· Demo Listing" : ""}` : "Loading equipment"}
+            <p className="text-xs text-slate-600">
+              {eq
+                ? `${eq.category_name} · ${eq.district} ${eq.is_demo ? "· Demo Listing" : ""}`
+                : "Loading equipment"}
             </p>
-            <h2 className="text-lg font-semibold text-slate-900 truncate">
+            <h2 id="equipment-modal-title" className="text-lg font-semibold text-slate-900 truncate">
               {eq?.name || "Equipment Details"}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
-            className="p-2 text-slate-500 hover:text-slate-900 rounded-lg cursor-pointer"
+            aria-label="Close equipment details modal"
+            className="p-2 text-slate-600 hover:text-slate-900 rounded-lg cursor-pointer"
           >
-            <X className="w-5 h-5" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {loading || !eq ? (
-          <div className="p-8 text-center text-sm text-slate-500">Loading equipment details...</div>
+          <div className="p-8 text-center text-sm text-slate-600">Loading equipment details...</div>
         ) : (
           <div className="p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left Details Column */}
@@ -176,7 +203,8 @@ export function EquipmentModal({
                   imageKind={eq.image_kind}
                   name={eq.name}
                   categorySlug={eq.category_slug}
-                  className="w-full h-64"
+                  lowBandwidth={lowBandwidth}
+                  className={lowBandwidth ? "w-full h-40" : "w-full h-64"}
                 />
               </div>
 
@@ -185,17 +213,17 @@ export function EquipmentModal({
                 <p className="mt-2 text-sm text-slate-700 leading-relaxed">{eq.description}</p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600 py-3 border-y border-slate-200">
+              <div className="flex flex-wrap items-center gap-4 text-xs text-slate-700 py-3 border-y border-slate-200">
                 <span className="inline-flex items-center gap-1.5">
-                  <MapPin className="w-3.5 h-3.5 text-[#15803D]" />
+                  <MapPin className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
                   {eq.village}, {eq.town}, {eq.district}
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <Star className="w-3.5 h-3.5 text-amber-500" />
+                  <Star className="w-3.5 h-3.5 text-amber-500" aria-hidden="true" />
                   <span className="tabular-nums font-medium">{eq.rating_avg.toFixed(1)}</span> ({eq.total_reviews} reviews)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#15803D]" />
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
                   {eq.business_name} ({eq.verification_status})
                 </span>
               </div>
@@ -207,16 +235,16 @@ export function EquipmentModal({
                 <div className="grid grid-cols-2 gap-2">
                   {Object.entries(eq.specifications || {}).map(([key, val]) => (
                     <div key={key} className="p-2.5 bg-[#F8FAF5] rounded-lg border border-slate-200">
-                      <div className="text-xs text-slate-500">{key}</div>
+                      <div className="text-xs text-slate-600">{key}</div>
                       <div className="text-xs font-semibold text-slate-900 mt-0.5">{val}</div>
                     </div>
                   ))}
                   <div className="p-2.5 bg-[#F8FAF5] rounded-lg border border-slate-200">
-                    <div className="text-xs text-slate-500">Condition</div>
+                    <div className="text-xs text-slate-600">Condition</div>
                     <div className="text-xs font-semibold text-slate-900 mt-0.5">{eq.condition}</div>
                   </div>
                   <div className="p-2.5 bg-[#F8FAF5] rounded-lg border border-slate-200">
-                    <div className="text-xs text-slate-500">Suitable Crops</div>
+                    <div className="text-xs text-slate-600">Suitable Crops</div>
                     <div className="text-xs font-semibold text-slate-900 mt-0.5">
                       {eq.suitable_crops.join(", ")}
                     </div>
@@ -229,18 +257,18 @@ export function EquipmentModal({
                   Farmer Reviews ({detail?.reviews.length || 0})
                 </h3>
                 {detail?.reviews.length === 0 ? (
-                  <p className="text-xs text-slate-500">No farmer reviews submitted yet.</p>
+                  <p className="text-xs text-slate-600">No farmer reviews submitted yet.</p>
                 ) : (
                   <div className="space-y-2">
                     {detail?.reviews.map((rev) => (
                       <div key={rev.id} className="p-3 rounded-lg border border-slate-200 bg-white">
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-semibold text-slate-900">{rev.farmer_name}</span>
-                          <span className="font-mono tabular-nums text-amber-600">
+                          <span className="font-mono tabular-nums text-amber-700">
                             {rev.rating}/5 Stars
                           </span>
                         </div>
-                        <p className="text-xs text-slate-600 mt-1">{rev.comment}</p>
+                        <p className="text-xs text-slate-700 mt-1">{rev.comment}</p>
                       </div>
                     ))}
                   </div>
@@ -251,22 +279,34 @@ export function EquipmentModal({
                 <button
                   type="button"
                   onClick={() => setShowReport((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-red-600 cursor-pointer"
+                  className="inline-flex items-center gap-1.5 text-xs text-slate-600 hover:text-red-700 cursor-pointer"
                 >
-                  <Flag className="w-3.5 h-3.5" />
+                  <Flag className="w-3.5 h-3.5" aria-hidden="true" />
                   Report an issue with this listing
                 </button>
-                {reportMsg && <p className="text-xs text-[#15803D] mt-1">{reportMsg}</p>}
+                {reportMsg && (
+                  <p role="status" className="text-xs text-[#15803D] mt-1">
+                    {reportMsg}
+                  </p>
+                )}
                 {showReport && (
                   <form onSubmit={handleReportSubmit} className="mt-3 p-3 border border-slate-200 rounded-lg space-y-2">
+                    <label htmlFor="report-reason" className="block text-xs font-medium text-slate-700">
+                      Issue Reason
+                    </label>
                     <input
+                      id="report-reason"
                       type="text"
                       value={reportReason}
                       onChange={(e) => setReportReason(e.target.value)}
                       required
                       className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md"
                     />
+                    <label htmlFor="report-details" className="block text-xs font-medium text-slate-700">
+                      Details
+                    </label>
                     <textarea
+                      id="report-details"
                       rows={2}
                       value={reportDetails}
                       onChange={(e) => setReportDetails(e.target.value)}
@@ -289,17 +329,17 @@ export function EquipmentModal({
               <div className="sticky top-20 p-5 rounded-xl border border-slate-200 bg-[#F8FAF5] space-y-4">
                 <div className="flex items-baseline justify-between pb-3 border-b border-slate-200">
                   <div>
-                    <div className="text-xs text-slate-500">Hourly Rate</div>
+                    <div className="text-xs text-slate-600">Hourly Rate</div>
                     <div className="text-xl font-bold font-mono tabular-nums text-slate-900">
                       ₹{eq.price_per_hour}
-                      <span className="text-xs font-normal text-slate-500">/hr</span>
+                      <span className="text-xs font-normal text-slate-600">/hr</span>
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="text-xs text-slate-500">Full Day Rate</div>
+                    <div className="text-xs text-slate-600">Full Day Rate</div>
                     <div className="text-xl font-bold font-mono tabular-nums text-[#15803D]">
                       ₹{eq.price_per_day}
-                      <span className="text-xs font-normal text-slate-500">/day</span>
+                      <span className="text-xs font-normal text-slate-600">/day</span>
                     </div>
                   </div>
                 </div>
@@ -307,10 +347,10 @@ export function EquipmentModal({
                 {unavailableDates.size > 0 && (
                   <div className="p-3 rounded-lg bg-white border border-slate-200">
                     <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800 mb-1">
-                      <Calendar className="w-3.5 h-3.5 text-amber-600" />
+                      <Calendar className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
                       <span>Booked or Blocked Dates</span>
                     </div>
-                    <p className="text-xs font-mono tabular-nums text-slate-600">
+                    <p className="text-xs font-mono tabular-nums text-slate-700">
                       {Array.from(unavailableDates).sort().join(" · ")}
                     </p>
                   </div>
@@ -318,10 +358,11 @@ export function EquipmentModal({
 
                 <form onSubmit={handleBook} className="space-y-3">
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="booking-date" className="block text-xs font-medium text-slate-700 mb-1">
                       Select Required Date
                     </label>
                     <input
+                      id="booking-date"
                       type="date"
                       required
                       min={new Date().toISOString().slice(0, 10)}
@@ -330,19 +371,20 @@ export function EquipmentModal({
                       className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-mono tabular-nums"
                     />
                     {isSelectedDateUnavailable && (
-                      <p className="text-xs text-red-600 mt-1">
+                      <p role="alert" className="text-xs text-red-700 mt-1">
                         This date already has an active reservation or maintenance block.
                       </p>
                     )}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <span className="block text-xs font-medium text-slate-700 mb-1">
                       Rental Unit
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
+                    </span>
+                    <div className="grid grid-cols-2 gap-2" role="group" aria-label="Rental unit">
                       <button
                         type="button"
+                        aria-pressed={durationType === "hours"}
                         onClick={() => {
                           setDurationType("hours");
                           setDurationValue(4);
@@ -357,6 +399,7 @@ export function EquipmentModal({
                       </button>
                       <button
                         type="button"
+                        aria-pressed={durationType === "days"}
                         onClick={() => {
                           setDurationType("days");
                           setDurationValue(1);
@@ -373,10 +416,11 @@ export function EquipmentModal({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="booking-duration" className="block text-xs font-medium text-slate-700 mb-1">
                       Duration ({durationType})
                     </label>
                     <input
+                      id="booking-duration"
                       type="number"
                       min={1}
                       max={durationType === "hours" ? 12 : 14}
@@ -387,10 +431,11 @@ export function EquipmentModal({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                    <label htmlFor="booking-notes" className="block text-xs font-medium text-slate-700 mb-1">
                       Field Location & Crop Notes
                     </label>
                     <textarea
+                      id="booking-notes"
                       rows={2}
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
@@ -400,22 +445,22 @@ export function EquipmentModal({
                   </div>
 
                   <div className="p-3 rounded-lg bg-white border border-slate-200 flex items-center justify-between">
-                    <span className="text-xs font-medium text-slate-600">Estimated Total</span>
+                    <span className="text-xs font-medium text-slate-700">Estimated Total</span>
                     <span className="text-lg font-bold font-mono tabular-nums text-[#14532D]">
                       ₹{estimatedPrice.toLocaleString("en-IN")}
                     </span>
                   </div>
 
                   {bookingError && (
-                    <div className="p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2 text-xs text-red-700">
-                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 flex items-start gap-2 text-xs text-red-700">
+                      <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                       <span>{bookingError}</span>
                     </div>
                   )}
 
                   {bookingSuccess && (
-                    <div className="p-3 rounded-lg bg-[#DCFCE7] border border-emerald-300 flex items-start gap-2 text-xs text-[#14532D]">
-                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <div role="status" className="p-3 rounded-lg bg-[#DCFCE7] border border-emerald-300 flex items-start gap-2 text-xs text-[#14532D]">
+                      <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                       <span>{bookingSuccess}</span>
                     </div>
                   )}
@@ -432,7 +477,7 @@ export function EquipmentModal({
                       : "Sign In to Book Equipment"}
                   </button>
 
-                  <p className="text-[11px] text-slate-500 text-center">
+                  <p className="text-[11px] text-slate-600 text-center">
                     Simulated Demo Booking — No real payment is processed online.
                   </p>
                 </form>
