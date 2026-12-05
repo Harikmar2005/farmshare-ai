@@ -91,7 +91,7 @@ export function FarmerDashboard({
         method: "PATCH",
         body: JSON.stringify({ status: "Cancelled" }),
       });
-      void rereloadFarmerData();
+      void reloadFarmerData();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Could not cancel booking.");
     }
@@ -112,7 +112,7 @@ export function FarmerDashboard({
       });
       setReviewBookingId(null);
       setReviewComment("");
-      void loadFarmerData();
+      void reloadFarmerData();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Could not submit review.");
     }
