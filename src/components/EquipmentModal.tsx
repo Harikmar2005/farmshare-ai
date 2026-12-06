@@ -1,16 +1,32 @@
 import { useEffect, useRef, useState } from "react";
-import { X, Calendar, MapPin, Star, ShieldCheck, Flag, AlertCircle, CheckCircle2 } from "lucide-react";
+import {
+  X,
+  Calendar,
+  MapPin,
+  Star,
+  ShieldCheck,
+  Flag,
+  AlertCircle,
+  CheckCircle2,
+} from "lucide-react";
 import { apiFetch } from "../lib/api.ts";
 import { useFocusTrap } from "../lib/useFocusTrap.ts";
 import type { EquipmentItem, UserAccount } from "../types.ts";
 import { EquipmentVisual } from "./EquipmentVisual.tsx";
 
-interface EquipmentModalProps {
+/** Props for the equipment inspection, calendar, and simulated booking modal. */
+export interface EquipmentModalProps {
+  /** Equipment ID currently open in the modal, or null when closed. */
   equipmentId: number | null;
+  /** Currently authenticated user account or null if guest. */
   user: UserAccount | null;
+  /** When true, hides heavy equipment photography inside the modal. */
   lowBandwidth?: boolean;
+  /** Callback invoked to close the modal. */
   onClose: () => void;
+  /** Callback to open the authentication modal when guest tries to book. */
   onOpenAuth: () => void;
+  /** Callback invoked after a booking is created to refresh dashboards. */
   onBookingCreated: () => void;
 }
 
@@ -184,7 +200,10 @@ export function EquipmentModal({
                 ? `${eq.category_name} · ${eq.district} ${eq.is_demo ? "· Demo Listing" : ""}`
                 : "Loading equipment"}
             </p>
-            <h2 id="equipment-modal-title" className="text-lg font-semibold text-slate-900 truncate">
+            <h2
+              id="equipment-modal-title"
+              className="text-lg font-semibold text-slate-900 truncate"
+            >
               {eq?.name || "Equipment Details"}
             </h2>
           </div>
@@ -216,7 +235,9 @@ export function EquipmentModal({
               </div>
 
               <div>
-                <p className="text-sm font-medium text-[#15803D]">{eq.tamil_name}</p>
+                <p lang="ta" className="text-sm font-medium text-[#15803D]">
+                  {eq.tamil_name}
+                </p>
                 <p className="mt-2 text-sm text-slate-700 leading-relaxed">{eq.description}</p>
               </div>
 
@@ -227,7 +248,8 @@ export function EquipmentModal({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Star className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />
-                  <span className="tabular-nums font-medium">{eq.rating_avg.toFixed(1)}</span> ({eq.total_reviews} reviews)
+                  <span className="tabular-nums font-medium">{eq.rating_avg.toFixed(1)}</span> (
+                  {eq.total_reviews} reviews)
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
@@ -241,14 +263,19 @@ export function EquipmentModal({
                 </h3>
                 <div className="grid grid-cols-2 gap-2">
                   {Object.entries(eq.specifications || {}).map(([key, val]) => (
-                    <div key={key} className="p-2.5 bg-[#F8FAF5] rounded-lg border border-slate-200">
+                    <div
+                      key={key}
+                      className="p-2.5 bg-[#F8FAF5] rounded-lg border border-slate-200"
+                    >
                       <div className="text-xs text-slate-600">{key}</div>
                       <div className="text-xs font-semibold text-slate-900 mt-0.5">{val}</div>
                     </div>
                   ))}
                   <div className="p-2.5 bg-[#F8FAF5] rounded-lg border border-slate-200">
                     <div className="text-xs text-slate-600">Condition</div>
-                    <div className="text-xs font-semibold text-slate-900 mt-0.5">{eq.condition}</div>
+                    <div className="text-xs font-semibold text-slate-900 mt-0.5">
+                      {eq.condition}
+                    </div>
                   </div>
                   <div className="p-2.5 bg-[#F8FAF5] rounded-lg border border-slate-200">
                     <div className="text-xs text-slate-600">Suitable Crops</div>
@@ -301,10 +328,13 @@ export function EquipmentModal({
                 {showReport && (
                   <form
                     id="equipment-report-form"
-                    onSubmit={handleReportSubmit}
+                    onSubmit={(e) => void handleReportSubmit(e)}
                     className="mt-3 p-3 border border-slate-200 rounded-lg space-y-2"
                   >
-                    <label htmlFor="report-reason" className="block text-xs font-medium text-slate-700">
+                    <label
+                      htmlFor="report-reason"
+                      className="block text-xs font-medium text-slate-700"
+                    >
                       Issue Reason
                     </label>
                     <input
@@ -315,7 +345,10 @@ export function EquipmentModal({
                       required
                       className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-md"
                     />
-                    <label htmlFor="report-details" className="block text-xs font-medium text-slate-700">
+                    <label
+                      htmlFor="report-details"
+                      className="block text-xs font-medium text-slate-700"
+                    >
                       Details
                     </label>
                     <textarea
@@ -369,9 +402,12 @@ export function EquipmentModal({
                   </div>
                 )}
 
-                <form onSubmit={handleBook} className="space-y-3">
+                <form onSubmit={(e) => void handleBook(e)} className="space-y-3">
                   <div>
-                    <label htmlFor="booking-date" className="block text-xs font-medium text-slate-700 mb-1">
+                    <label
+                      htmlFor="booking-date"
+                      className="block text-xs font-medium text-slate-700 mb-1"
+                    >
                       Select Required Date
                     </label>
                     <input
@@ -385,8 +421,8 @@ export function EquipmentModal({
                         isSelectedDateUnavailable
                           ? "booking-date-error"
                           : bookingError
-                          ? "equipment-booking-error"
-                          : undefined
+                            ? "equipment-booking-error"
+                            : undefined
                       }
                       onChange={(e) => setBookingDate(e.target.value)}
                       className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-mono tabular-nums"
@@ -437,7 +473,10 @@ export function EquipmentModal({
                   </div>
 
                   <div>
-                    <label htmlFor="booking-duration" className="block text-xs font-medium text-slate-700 mb-1">
+                    <label
+                      htmlFor="booking-duration"
+                      className="block text-xs font-medium text-slate-700 mb-1"
+                    >
                       Duration ({durationType})
                     </label>
                     <input
@@ -452,7 +491,10 @@ export function EquipmentModal({
                   </div>
 
                   <div>
-                    <label htmlFor="booking-notes" className="block text-xs font-medium text-slate-700 mb-1">
+                    <label
+                      htmlFor="booking-notes"
+                      className="block text-xs font-medium text-slate-700 mb-1"
+                    >
                       Field Location & Crop Notes
                     </label>
                     <textarea
@@ -484,7 +526,10 @@ export function EquipmentModal({
                   )}
 
                   {bookingSuccess && (
-                    <div role="status" className="p-3 rounded-lg bg-[#DCFCE7] border border-emerald-300 flex items-start gap-2 text-xs text-[#14532D]">
+                    <div
+                      role="status"
+                      className="p-3 rounded-lg bg-[#DCFCE7] border border-emerald-300 flex items-start gap-2 text-xs text-[#14532D]"
+                    >
                       <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                       <span>{bookingSuccess}</span>
                     </div>
@@ -493,13 +538,13 @@ export function EquipmentModal({
                   <button
                     type="submit"
                     disabled={submitting || !eq.is_available || isSelectedDateUnavailable}
-                    className="w-full py-2.5 px-4 bg-[#15803D] hover:bg-[#14532D] disabled:bg-slate-300 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
+                    className="w-full py-2.5 px-4 bg-[#15803D] hover:bg-[#14532D] disabled:bg-slate-200 disabled:text-slate-700 text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
                   >
                     {submitting
                       ? "Sending Request..."
                       : user
-                      ? "Send Booking Request"
-                      : "Sign In to Book Equipment"}
+                        ? "Send Booking Request"
+                        : "Sign In to Book Equipment"}
                   </button>
 
                   <p className="text-[11px] text-slate-600 text-center">

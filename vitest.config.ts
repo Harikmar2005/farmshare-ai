@@ -13,8 +13,8 @@ export default defineConfig({
       exclude: ["server/types.ts"],
       reporter: ["text", "json-summary"],
       thresholds: {
-        lines: 80,
-        branches: 70,
+        lines: 90,
+        branches: 80,
       },
     },
   },

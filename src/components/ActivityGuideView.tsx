@@ -3,8 +3,11 @@ import { ClipboardList, ArrowRight } from "lucide-react";
 import { apiFetch } from "../lib/api.ts";
 import type { ActivityPlanStep } from "../types.ts";
 
-interface ActivityGuideViewProps {
+/** Props for the step-by-step farming activity mechanization planner. */
+export interface ActivityGuideViewProps {
+  /** Default Tamil Nadu district for matching nearby machinery. */
   defaultDistrict?: string;
+  /** Opens the booking modal for an equipment item suggested in a stage. */
   onSelectEquipment: (id: number) => void;
 }
 
@@ -78,7 +81,8 @@ export function ActivityGuideView({
           What Equipment Do I Need?
         </h1>
         <p className="text-sm text-slate-600 mt-2">
-          Select a farming stage to get the recommended machinery sequence, required versus optional implements, estimated rental budget, and nearby equipment to book.
+          Select a farming stage to get the recommended machinery sequence, required versus optional
+          implements, estimated rental budget, and nearby equipment to book.
         </p>
       </div>
 
@@ -134,7 +138,10 @@ export function ActivityGuideView({
             />
           </div>
           <div>
-            <label htmlFor="guide-district" className="block text-xs font-medium text-slate-700 mb-1">
+            <label
+              htmlFor="guide-district"
+              className="block text-xs font-medium text-slate-700 mb-1"
+            >
               District
             </label>
             <select
@@ -165,7 +172,10 @@ export function ActivityGuideView({
       </div>
 
       {error && (
-        <div role="alert" className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+        <div
+          role="alert"
+          className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
+        >
           {error}
         </div>
       )}

@@ -9,12 +9,31 @@
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #F8FAF5;
-    color: #0F172A;
+    background-color: #f8faf5;
+    color: #0f172a;
+    overflow-x: clip;
   }
 
-  h1, h2, h3, h4 {
+  body {
+    overflow-x: clip;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
     font-family: var(--font-display);
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: #475569;
+    opacity: 1;
+  }
+
+  :is(a, button, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid #14532d;
+    outline-offset: 2px;
   }
 }
 
@@ -40,5 +59,17 @@
     animation-iteration-count: 1 !important;
     transition-duration: 0.001ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-contrast: more) {
+  html {
+    background-color: #ffffff;
+    color: #020617;
+  }
+
+  .border-slate-200,
+  .border-slate-300 {
+    border-color: #334155 !important;
   }
 }

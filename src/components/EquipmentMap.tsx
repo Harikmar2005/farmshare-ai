@@ -2,17 +2,17 @@ import { useEffect, useRef } from "react";
 import L from "leaflet";
 import type { EquipmentItem } from "../types.ts";
 
-interface EquipmentMapProps {
+/** Props for the interactive Leaflet OpenStreetMap discovery map. */
+export interface EquipmentMapProps {
+  /** Equipment listings to plot as markers across Tamil Nadu. */
   equipment: EquipmentItem[];
+  /** Handler called when a user clicks Inspect & Book inside a marker popup. */
   onSelectEquipment: (id: number) => void;
+  /** Optional handler to switch back to accessible List view. */
   onSwitchToList?: () => void;
 }
 
-export function EquipmentMap({
-  equipment,
-  onSelectEquipment,
-  onSwitchToList,
-}: EquipmentMapProps) {
+export function EquipmentMap({ equipment, onSelectEquipment, onSwitchToList }: EquipmentMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
@@ -117,7 +117,8 @@ export function EquipmentMap({
             Tamil Nadu Equipment Discovery Map
           </h3>
           <p id="equipment-map-instructions" className="text-xs text-slate-600">
-            Click or tab to any marker to view rates and book, use arrow keys to pan and +/- to zoom, or use List view.
+            Click or tab to any marker to view rates and book, use arrow keys to pan and +/- to
+            zoom, or use List view.
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -138,7 +139,6 @@ export function EquipmentMap({
       <div
         ref={containerRef}
         role="region"
-        tabIndex={0}
         aria-label="Interactive Tamil Nadu agricultural equipment map"
         aria-describedby="equipment-map-instructions"
         className="w-full h-[360px] sm:h-[420px] focus:outline-2 focus:outline-[#15803D]"

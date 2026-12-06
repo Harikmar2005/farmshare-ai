@@ -4,11 +4,17 @@ import { requireAuth, type AuthenticatedRequest } from "../auth.ts";
 import { asyncHandler, notFoundHandler } from "../middleware/errorHandler.ts";
 import { createAuthRouter } from "./auth.routes.ts";
 import { createEquipmentRouter } from "./equipment.routes.ts";
+import { createUploadRouter } from "./upload.routes.ts";
+import { createAvailabilityRouter } from "./availability.routes.ts";
+import { createReviewsRouter } from "./reviews.routes.ts";
 import { createBookingsRouter } from "./bookings.routes.ts";
 import { createOwnerRouter } from "./owner.routes.ts";
 import { createAdminRouter } from "./admin.routes.ts";
 import { createAiRouter } from "./ai.routes.ts";
 
+/**
+ * Mounts all FarmShare AI REST API sub-routers and notification endpoints under /api.
+ */
 export function createApiRouter(): Router {
   const router = Router();
 
@@ -38,6 +44,9 @@ export function createApiRouter(): Router {
 
   router.use("/auth", createAuthRouter());
   router.use("/", createEquipmentRouter());
+  router.use("/", createUploadRouter());
+  router.use("/", createAvailabilityRouter());
+  router.use("/", createReviewsRouter());
   router.use("/", createBookingsRouter());
   router.use("/owner", createOwnerRouter());
   router.use("/admin", createAdminRouter());

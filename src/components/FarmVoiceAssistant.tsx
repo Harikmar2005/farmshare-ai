@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Send, Volume2, VolumeX, ArrowRight } from "lucide-react";
 import { apiFetch } from "../lib/api.ts";
 
-interface FarmVoiceAssistantProps {
+/** Props for the bilingual Tamil and English voice/text equipment assistant. */
+export interface FarmVoiceAssistantProps {
+  /** Default district used when no district is spoken or typed in the query. */
   defaultDistrict?: string;
+  /** Opens the booking modal for a voice-recommended equipment item. */
   onSelectEquipment: (id: number) => void;
 }
 
@@ -87,8 +90,8 @@ export function FarmVoiceAssistant({
         err instanceof Error
           ? err.message
           : language === "ta"
-          ? "சேவை தற்காலிகமாக கிடைக்கவில்லை. மீண்டும் முயற்சிக்கவும்."
-          : "Voice assistant could not process your request right now."
+            ? "சேவை தற்காலிகமாக கிடைக்கவில்லை. மீண்டும் முயற்சிக்கவும்."
+            : "Voice assistant could not process your request right now."
       );
     } finally {
       setLoading(false);
@@ -233,7 +236,10 @@ export function FarmVoiceAssistant({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <p className="text-xs font-medium text-[#15803D]">Farm Voice AI</p>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 text-balance">
+          <h1
+            lang={language}
+            className="text-2xl sm:text-3xl font-bold text-slate-900 mt-1 text-balance"
+          >
             {language === "ta"
               ? "விவசாய குரல் உதவியாளர் — தமிழில் இயந்திரம் தேடுங்கள்"
               : "Bilingual Tamil & English Agricultural Machinery Assistant"}
@@ -325,11 +331,11 @@ export function FarmVoiceAssistant({
               aria-label={
                 listening
                   ? language === "ta"
-                    ? "குரல் பதிவை நிறுத்து"
-                    : "Stop voice listening"
+                    ? "கேட்கிறது... குரல் பதிவை நிறுத்து"
+                    : "Listening... Stop voice listening"
                   : language === "ta"
-                  ? "குரல் பதிவைத் தொடங்கு"
-                  : "Start voice input"
+                    ? "பேசுக — குரல் பதிவைத் தொடங்கு"
+                    : "Speak — Start voice input"
               }
               className={`px-4 py-2.5 rounded-lg text-sm font-semibold inline-flex items-center gap-2 cursor-pointer shrink-0 ${
                 listening
@@ -337,15 +343,19 @@ export function FarmVoiceAssistant({
                   : "bg-[#DCFCE7] text-[#14532D] hover:bg-emerald-200"
               }`}
             >
-              {listening ? <MicOff className="w-4 h-4" aria-hidden="true" /> : <Mic className="w-4 h-4" aria-hidden="true" />}
+              {listening ? (
+                <MicOff className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Mic className="w-4 h-4" aria-hidden="true" />
+              )}
               <span className="hidden sm:inline">
                 {listening
                   ? language === "ta"
                     ? "கேட்கிறது..."
                     : "Listening..."
                   : language === "ta"
-                  ? "பேசுக"
-                  : "Speak"}
+                    ? "பேசுக"
+                    : "Speak"}
               </span>
             </button>
 
@@ -353,13 +363,19 @@ export function FarmVoiceAssistant({
               type="button"
               disabled={loading || !query.trim()}
               onClick={() => void runVoiceQuery(query)}
-              className="px-4 py-2.5 bg-[#15803D] hover:bg-[#14532D] disabled:bg-slate-300 text-white rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+              className="px-4 py-2.5 bg-[#15803D] hover:bg-[#14532D] disabled:bg-slate-200 disabled:text-slate-700 text-white rounded-lg text-sm font-semibold inline-flex items-center gap-1.5 cursor-pointer shrink-0"
             >
               <Send className="w-4 h-4" aria-hidden="true" />
               <span>{loading ? "..." : language === "ta" ? "கேள்" : "Ask"}</span>
             </button>
           </div>
         </div>
+
+        <p lang={language} className="text-xs text-slate-600">
+          {language === "ta"
+            ? "மைக்ரோஃபோன் தேவையில்லை — கீழே தட்டச்சு செய்தோ அல்லது மாதிரி கேள்விகளைத் தேர்ந்தெடுத்தோ பயன்படுத்தலாம்."
+            : "No microphone required — type any question above or pick a sample prompt below."}
+        </p>
 
         {voiceStatus && (
           <p aria-live="polite" className="text-xs font-medium text-[#14532D]">
@@ -408,7 +424,22 @@ export function FarmVoiceAssistant({
                       ? "Gemini Tamil Assistant"
                       : "Smart Keyword Assistant"}
                   </div>
-                  <p className="text-base text-slate-900 mt-1.5 leading-relaxed">{response.reply}</p>
+                  {speaking && (
+                    <div
+                      role="status"
+                      className="mt-2 px-3 py-1.5 rounded-md bg-[#DCFCE7] text-[#14532D] text-xs font-semibold"
+                    >
+                      {language === "ta"
+                        ? "குரல் வாசிப்பு இயக்கத்தில் — முழு உரை கீழே:"
+                        : "Reading aloud — visual text transcript shown below:"}
+                    </div>
+                  )}
+                  <p
+                    lang={response.language}
+                    className="text-base text-slate-900 mt-1.5 leading-relaxed"
+                  >
+                    {response.reply}
+                  </p>
                 </div>
                 <button
                   type="button"
@@ -417,11 +448,11 @@ export function FarmVoiceAssistant({
                   aria-label={
                     speaking
                       ? language === "ta"
-                        ? "வாசிப்பை நிறுத்தவும்"
-                        : "Stop audio reply"
+                        ? "நிறுத்து — வாசிப்பை நிறுத்தவும்"
+                        : "Stop — Stop audio reply"
                       : language === "ta"
-                      ? "பதிலைக் கேட்கவும்"
-                      : "Listen to reply"
+                        ? "கேள் — பதிலைக் கேட்கவும்"
+                        : "Listen — Listen to reply"
                   }
                   className={`px-3 py-1.5 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 shrink-0 cursor-pointer ${
                     speaking
@@ -439,8 +470,8 @@ export function FarmVoiceAssistant({
                       ? "நிறுத்து"
                       : "Stop"
                     : language === "ta"
-                    ? "கேள்"
-                    : "Listen"}
+                      ? "கேள்"
+                      : "Listen"}
                 </button>
               </div>
 
@@ -469,7 +500,9 @@ export function FarmVoiceAssistant({
                     <div className="text-sm font-semibold text-slate-900 mt-0.5 truncate">
                       {item.name}
                     </div>
-                    <div className="text-xs text-[#15803D] truncate">{item.tamil_name}</div>
+                    <div lang="ta" className="text-xs text-[#15803D] truncate">
+                      {item.tamil_name}
+                    </div>
                     <div className="text-xs font-mono tabular-nums text-slate-800 mt-1">
                       ₹{item.price_per_hour}/hr · ₹{item.price_per_day}/day
                     </div>

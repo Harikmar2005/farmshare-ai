@@ -4,15 +4,30 @@ import { apiFetch } from "../lib/api.ts";
 import type { AiRecommendationItem } from "../types.ts";
 import { EquipmentVisual } from "./EquipmentVisual.tsx";
 
-interface AiMatcherViewProps {
+/** Props for the AI agronomy equipment matcher view. */
+export interface AiMatcherViewProps {
+  /** Default district preselected from farmer profile. */
   defaultDistrict?: string;
+  /** Default farm size in acres prefilled in the matcher form. */
   defaultAcres?: number;
+  /** Default crop preselected from farmer profile. */
   defaultCrop?: string;
+  /** Whether low-bandwidth icon preview mode is enabled. */
   lowBandwidth?: boolean;
+  /** Opens the booking modal for a recommended equipment item. */
   onSelectEquipment: (id: number) => void;
 }
 
-const CROPS = ["Paddy", "Sugarcane", "Groundnut", "Banana", "Coconut", "Turmeric", "Maize", "Vegetables"];
+const CROPS = [
+  "Paddy",
+  "Sugarcane",
+  "Groundnut",
+  "Banana",
+  "Coconut",
+  "Turmeric",
+  "Maize",
+  "Vegetables",
+];
 const ACTIVITIES = [
   "Paddy field preparation",
   "Paddy transplantation",
@@ -109,13 +124,14 @@ export function AiMatcherView({
           Match the right local machinery to your crop, acreage, and budget
         </h1>
         <p className="text-sm text-slate-600 mt-2">
-          Recommendations are scored transparently across 7 agronomy and logistics factors using verified local listings.
+          Recommendations are scored transparently across 7 agronomy and logistics factors using
+          verified local listings.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <form
-          onSubmit={handleSubmit}
+          onSubmit={(e) => void handleSubmit(e)}
           className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-4"
         >
           <div>
@@ -201,7 +217,10 @@ export function AiMatcherView({
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="ai-district" className="block text-xs font-medium text-slate-700 mb-1">
+              <label
+                htmlFor="ai-district"
+                className="block text-xs font-medium text-slate-700 mb-1"
+              >
                 District
               </label>
               <select
@@ -243,7 +262,10 @@ export function AiMatcherView({
 
         <div className="lg:col-span-8 space-y-4" aria-live="polite">
           {error && (
-            <div role="alert" className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700">
+            <div
+              role="alert"
+              className="p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-700"
+            >
               {error}
             </div>
           )}
@@ -254,7 +276,8 @@ export function AiMatcherView({
                 Enter your farm details to generate match scores
               </h2>
               <p className="text-sm text-slate-600 max-w-md mx-auto">
-                We evaluate 28+ agricultural tools and machines against your crop, farm size, target date availability, and budget.
+                We evaluate 28+ agricultural tools and machines against your crop, farm size, target
+                date availability, and budget.
               </p>
             </div>
           )}
@@ -290,9 +313,9 @@ export function AiMatcherView({
                             <div className="text-xs text-slate-600">
                               Rank #{idx + 1} · {rec.category_name} · {rec.condition} Condition
                             </div>
-                            <h3 className="text-base font-semibold text-slate-900 mt-0.5">
+                            <h2 className="text-base font-semibold text-slate-900 mt-0.5">
                               {rec.name}
-                            </h3>
+                            </h2>
                           </div>
                           <div className="text-right shrink-0">
                             <div className="text-xs text-slate-600">Match Score</div>
@@ -344,7 +367,8 @@ export function AiMatcherView({
                             {rec.available ? "Available on date" : "Date occupied"}
                           </span>
                           <span className="font-semibold font-mono tabular-nums text-slate-900">
-                            Est. ₹{rec.estimated_cost.toLocaleString("en-IN")} ({rec.estimated_duration_label})
+                            Est. ₹{rec.estimated_cost.toLocaleString("en-IN")} (
+                            {rec.estimated_duration_label})
                           </span>
                         </div>
 

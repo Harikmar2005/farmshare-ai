@@ -2,6 +2,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { AiMatcherView } from "../../src/components/AiMatcherView.tsx";
+import { expectNoAxeViolations } from "./axeHelper.ts";
+import { jsonResponse } from "./fetchHelper.ts";
 
 afterEach(() => {
   cleanup();
@@ -10,9 +12,8 @@ afterEach(() => {
 
 describe("AiMatcherView explainable scoring and error handling", () => {
   it("submits form and displays 7-factor score breakdown", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({
+    vi.spyOn(globalThis, "fetch").mockReturnValue(
+      jsonResponse({
         ai_mode: "fallback",
         summary: "Top 1 database-verified equipment match near Thanjavur.",
         recommendations: [
@@ -21,7 +22,7 @@ describe("AiMatcherView explainable scoring and error handling", () => {
             name: "Swaraj 744 XT 50HP Tractor + Rotavator",
             tamil_name: "ஸ்வராஜ் 50HP டிராக்டர் & ரோட்டாவேட்டர்",
             category_name: "Land Preparation",
-            image_url: "/src/assets/images/equip_tractor_rotavator_1796303237658.jpg",
+            image_url: "/src/assets/images/equip_tractor_rotavator_1796303237658.webp",
             image_kind: "photo",
             district: "Thanjavur",
             town: "Thanjavur",
@@ -48,11 +49,11 @@ describe("AiMatcherView explainable scoring and error handling", () => {
             is_demo: true,
           },
         ],
-      }),
-    } as Response);
+      })
+    );
 
     const onSelectEquipment = vi.fn();
-    render(<AiMatcherView onSelectEquipment={onSelectEquipment} />);
+    const { container } = render(<AiMatcherView onSelectEquipment={onSelectEquipment} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Find Best Equipment Matches/i }));
 
@@ -60,17 +61,16 @@ describe("AiMatcherView explainable scoring and error handling", () => {
     expect(screen.getByLabelText("Explainable match score breakdown")).toBeInTheDocument();
     expect(screen.getByText("24/25")).toBeInTheDocument();
     expect(screen.getByText("20/20")).toBeInTheDocument();
+    await expectNoAxeViolations(container);
 
     fireEvent.click(screen.getByRole("button", { name: /Book Now/i }));
     expect(onSelectEquipment).toHaveBeenCalledWith(1);
   });
 
   it("displays an accessible alert when the AI service fails", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: false,
-      status: 503,
-      json: async () => ({ error: "AI service temporarily busy" }),
-    } as Response);
+    vi.spyOn(globalThis, "fetch").mockReturnValue(
+      jsonResponse({ error: "AI service temporarily busy" }, false, 503)
+    );
 
     render(<AiMatcherView onSelectEquipment={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: /Find Best Equipment Matches/i }));

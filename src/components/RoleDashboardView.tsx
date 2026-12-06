@@ -4,12 +4,19 @@ import { FarmerDashboard } from "./dashboard/FarmerDashboard.tsx";
 import { OwnerDashboard } from "./dashboard/OwnerDashboard.tsx";
 import { AdminDashboard } from "./dashboard/AdminDashboard.tsx";
 
+/** Props for the role-routing dashboard wrapper component. */
 export interface RoleDashboardViewProps {
+  /** Authenticated user whose role selects the Farmer, Owner, or Admin portal. */
   user: UserAccount | null;
+  /** Callback to open the authentication modal when unauthenticated. */
   onOpenAuth: () => void;
+  /** Opens the equipment detail modal for a given machinery ID. */
   onSelectEquipment: (id: number) => void;
+  /** Navigates to another top-level application section. */
   onNavigate: (section: AppSection) => void;
+  /** Signal incremented when bookings change to trigger dashboard data reload. */
   refreshSignal: number;
+  /** Updates the parent user object after profile changes. */
   onUserUpdated: (user: UserAccount) => void;
 }
 
@@ -29,7 +36,8 @@ export function RoleDashboardView({
             Role-Based Dashboards for Farmers, Owners & Admins
           </h1>
           <p className="text-sm text-slate-600 max-w-lg mx-auto">
-            Sign in with your account or pick one of our 16 preloaded Tamil Nadu demonstration profiles to manage bookings, equipment fleets, or platform verifications.
+            Sign in with your account or pick one of our 16 preloaded Tamil Nadu demonstration
+            profiles to manage bookings, equipment fleets, or platform verifications.
           </p>
           <button
             type="button"

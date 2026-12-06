@@ -4,6 +4,7 @@ import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { EquipmentModal } from "../../src/components/EquipmentModal.tsx";
 import type { UserAccount } from "../../src/types.ts";
 import { expectNoAxeViolations } from "./axeHelper.ts";
+import { jsonResponse, requestUrl } from "./fetchHelper.ts";
 
 afterEach(() => {
   cleanup();
@@ -24,53 +25,50 @@ const demoFarmer: UserAccount = {
 
 describe("EquipmentModal component and accessibility", () => {
   it("loads equipment details, prevents double-booked date, submits booking, and passes axe checks", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = String(input);
+    vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = requestUrl(input);
       if (url.startsWith("/api/equipment/")) {
-        return {
-          ok: true,
-          json: async () => ({
-            equipment: {
-              id: 3,
-              owner_id: 2,
-              category_id: 1,
-              category_name: "Land Preparation",
-              category_slug: "land-preparation",
-              name: "John Deere 5050D Tractor",
-              tamil_name: "ஜான் டீர் டிராக்டர்",
-              description: "50 HP tractor with 7-feet rotavator attachment.",
-              image_url: "/src/assets/images/equip_tractor_rotavator_1796303237658.jpg",
-              image_kind: "photo",
-              price_per_hour: 600,
-              price_per_day: 3600,
-              village: "Vallam",
-              town: "Thanjavur",
-              district: "Thanjavur",
-              latitude: 10.72,
-              longitude: 79.08,
-              condition: "Excellent",
-              specifications: { Engine: "50 HP" },
-              suitable_crops: ["Paddy", "Sugarcane"],
-              suitable_activities: ["Puddling"],
-              is_available: true,
-              status: "active",
-              is_demo: true,
-              owner_name: "Kaveri Rentals",
-              business_name: "Kaveri Rentals",
-              rating_avg: 4.8,
-              total_reviews: 5,
-              verification_status: "verified",
-            },
-            blocked_dates: [{ blocked_date: "2028-06-15", reason: "Scheduled service" }],
-            booked_dates: [],
-            reviews: [],
-          }),
-        } as Response;
+        return jsonResponse({
+          equipment: {
+            id: 3,
+            owner_id: 2,
+            category_id: 1,
+            category_name: "Land Preparation",
+            category_slug: "land-preparation",
+            name: "John Deere 5050D Tractor",
+            tamil_name: "ஜான் டீர் டிராக்டர்",
+            description: "50 HP tractor with 7-feet rotavator attachment.",
+            image_url: "/src/assets/images/equip_tractor_rotavator_1796303237658.webp",
+            image_kind: "photo",
+            price_per_hour: 600,
+            price_per_day: 3600,
+            village: "Vallam",
+            town: "Thanjavur",
+            district: "Thanjavur",
+            latitude: 10.72,
+            longitude: 79.08,
+            condition: "Excellent",
+            specifications: { Engine: "50 HP" },
+            suitable_crops: ["Paddy", "Sugarcane"],
+            suitable_activities: ["Puddling"],
+            is_available: true,
+            status: "active",
+            is_demo: true,
+            owner_name: "Kaveri Rentals",
+            business_name: "Kaveri Rentals",
+            rating_avg: 4.8,
+            total_reviews: 5,
+            verification_status: "verified",
+          },
+          blocked_dates: [{ blocked_date: "2028-06-15", reason: "Scheduled service" }],
+          booked_dates: [],
+          reviews: [],
+        });
       }
       if (url === "/api/bookings" && init?.method === "POST") {
-        return { ok: true, json: async () => ({ id: 404, total_price: 2400 }) } as Response;
+        return jsonResponse({ id: 404, total_price: 2400 });
       }
-      return { ok: true, json: async () => ({ ok: true }) } as Response;
+      return jsonResponse({ ok: true });
     });
 
     const onClose = vi.fn();
@@ -92,7 +90,9 @@ describe("EquipmentModal component and accessibility", () => {
     fireEvent.change(screen.getByLabelText("Select Required Date"), {
       target: { value: "2028-06-15" },
     });
-    expect(await screen.findByRole("alert")).toHaveTextContent(/already has an active reservation/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /already has an active reservation/i
+    );
     expect(screen.getByRole("button", { name: "Send Booking Request" })).toBeDisabled();
 
     // Selecting open date enables booking submission

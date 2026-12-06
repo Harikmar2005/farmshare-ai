@@ -1,14 +1,21 @@
 import { Check, X as XIcon } from "lucide-react";
 import type { BookingRecord } from "../../types.ts";
 
+/** Props for the read-only booking history table. */
 export interface BookingTableProps {
+  /** List of bookings to display. */
   bookings: BookingRecord[];
+  /** Whether to include the owner column in the table. */
   showOwner?: boolean;
 }
 
 export function BookingTable({ bookings, showOwner = true }: BookingTableProps) {
   if (bookings.length === 0) {
-    return <p className="text-xs text-slate-600">No bookings recorded yet.</p>;
+    return (
+      <p className="text-xs text-slate-600">
+        No bookings recorded yet. Once farmers request machinery, status history appears here.
+      </p>
+    );
   }
 
   return (
@@ -41,8 +48,11 @@ export function BookingTable({ bookings, showOwner = true }: BookingTableProps) 
   );
 }
 
+/** Props for the owner interactive booking request list. */
 export interface OwnerBookingListProps {
+  /** Booking requests and active rentals belonging to the owner. */
   bookings: BookingRecord[];
+  /** Callback to accept, reject, or complete a booking request. */
   onDecision: (bookingId: number, status: "Accepted" | "Rejected" | "Completed") => void;
 }
 

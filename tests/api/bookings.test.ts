@@ -1,6 +1,14 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import request from "supertest";
-import { getTestApp, getDemoUserId, getDemoUserToken } from "./testApp.ts";
+import { bodyAs, getTestApp, getDemoUserId, getDemoUserToken } from "./testApp.ts";
+
+interface BookingBody {
+  id: number;
+  status: string;
+  total_price: number;
+  code?: string;
+  error?: string;
+}
 
 describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
   const app = getTestApp();
@@ -12,20 +20,28 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
 
   beforeAll(async () => {
     const [f1, f2, o1, o2] = await Promise.all([
-      request(app).post("/api/auth/demo-login").send({ userId: getDemoUserId("farmer", 0) }),
-      request(app).post("/api/auth/demo-login").send({ userId: getDemoUserId("farmer", 1) }),
-      request(app).post("/api/auth/demo-login").send({ userId: getDemoUserId("owner", 0) }),
-      request(app).post("/api/auth/demo-login").send({ userId: getDemoUserId("owner", 1) }),
+      request(app)
+        .post("/api/auth/demo-login")
+        .send({ userId: getDemoUserId("farmer", 0) }),
+      request(app)
+        .post("/api/auth/demo-login")
+        .send({ userId: getDemoUserId("farmer", 1) }),
+      request(app)
+        .post("/api/auth/demo-login")
+        .send({ userId: getDemoUserId("owner", 0) }),
+      request(app)
+        .post("/api/auth/demo-login")
+        .send({ userId: getDemoUserId("owner", 1) }),
     ]);
-    farmer1Token = f1.body.token;
-    farmer2Token = f2.body.token;
-    owner1Token = o1.body.token;
-    owner2Token = o2.body.token;
+    farmer1Token = bodyAs<{ token: string }>(f1).token;
+    farmer2Token = bodyAs<{ token: string }>(f2).token;
+    owner1Token = bodyAs<{ token: string }>(o1).token;
+    owner2Token = bodyAs<{ token: string }>(o2).token;
 
     const ownerOverview = await request(app)
       .get("/api/owner/overview")
       .set("Authorization", `Bearer ${owner1Token}`);
-    targetEquipId = ownerOverview.body.listings[0].id;
+    targetEquipId = bodyAs<{ listings: Array<{ id: number }> }>(ownerOverview).listings[0].id;
   });
 
   it("calculates total price server-side and prevents double-booking or blocked-date booking", async () => {
@@ -41,11 +57,11 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
         duration_value: 3,
         notes: "Samba puddling",
       });
+    const b1Body = bodyAs<BookingBody>(create1);
     expect(create1.status).toBe(201);
-    expect(create1.body.status).toBe("Pending");
-    expect(create1.body.total_price).toBeGreaterThan(0);
+    expect(b1Body.status).toBe("Pending");
+    expect(b1Body.total_price).toBeGreaterThan(0);
 
-    // Second farmer requesting same equipment on same date must receive 409 conflict
     const conflictRes = await request(app)
       .post("/api/bookings")
       .set("Authorization", `Bearer ${farmer2Token}`)
@@ -56,9 +72,8 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
         duration_value: 1,
       });
     expect(conflictRes.status).toBe(409);
-    expect(conflictRes.body.code).toBe("BOOKING_CONFLICT");
+    expect(bodyAs<BookingBody>(conflictRes).code).toBe("BOOKING_CONFLICT");
 
-    // Owner blocks another date -> booking on blocked date must also return 409
     const blockedDate = "2027-03-18";
     await request(app)
       .post(`/api/equipment/${targetEquipId}/availability`)
@@ -75,7 +90,7 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
         duration_value: 1,
       });
     expect(blockedBookRes.status).toBe(409);
-    expect(blockedBookRes.body.error).toContain("Maintenance");
+    expect(bodyAs<BookingBody>(blockedBookRes).error).toContain("Maintenance");
   });
 
   it("enforces strict role permissions and valid booking status transitions", async () => {
@@ -89,31 +104,27 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
         duration_type: "days",
         duration_value: 1,
       });
-    const bookingId = created.body.id as number;
+    const bookingId = bodyAs<BookingBody>(created).id;
 
-    // Unrelated owner2 cannot accept or reject
     const wrongOwner = await request(app)
       .patch(`/api/bookings/${bookingId}/status`)
       .set("Authorization", `Bearer ${owner2Token}`)
       .send({ status: "Accepted" });
     expect(wrongOwner.status).toBe(403);
 
-    // Farmer cannot accept own booking
     const farmerAccept = await request(app)
       .patch(`/api/bookings/${bookingId}/status`)
       .set("Authorization", `Bearer ${farmer1Token}`)
       .send({ status: "Accepted" });
     expect(farmerAccept.status).toBe(403);
 
-    // Owner cannot mark Pending directly Completed (must be Accepted first)
     const skipStep = await request(app)
       .patch(`/api/bookings/${bookingId}/status`)
       .set("Authorization", `Bearer ${owner1Token}`)
       .send({ status: "Completed" });
     expect(skipStep.status).toBe(409);
-    expect(skipStep.body.code).toBe("INVALID_STATUS_TRANSITION");
+    expect(bodyAs<BookingBody>(skipStep).code).toBe("INVALID_STATUS_TRANSITION");
 
-    // Owner accepts -> then completes
     const acceptRes = await request(app)
       .patch(`/api/bookings/${bookingId}/status`)
       .set("Authorization", `Bearer ${owner1Token}`)
@@ -126,21 +137,18 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
       .send({ status: "Completed" });
     expect(completeRes.status).toBe(200);
 
-    // Terminal state Completed cannot transition to Rejected or Cancelled
     const postComplete = await request(app)
       .patch(`/api/bookings/${bookingId}/status`)
       .set("Authorization", `Bearer ${farmer1Token}`)
       .send({ status: "Cancelled" });
     expect(postComplete.status).toBe(409);
 
-    // Farmer2 (not booking owner) cannot review this booking (IDOR -> 403)
     const unauthorizedReview = await request(app)
       .post("/api/reviews")
       .set("Authorization", `Bearer ${farmer2Token}`)
       .send({ booking_id: bookingId, rating: 1, comment: "Not my booking" });
     expect(unauthorizedReview.status).toBe(403);
 
-    // Farmer1 can submit review once, second attempt returns 409
     const rev1 = await request(app)
       .post("/api/reviews")
       .set("Authorization", `Bearer ${farmer1Token}`)
@@ -153,7 +161,6 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
       .send({ booking_id: bookingId, rating: 4, comment: "Duplicate attempt" });
     expect(rev2.status).toBe(409);
 
-    // IDOR check on GET /api/bookings/:id
     const ownGet = await request(app)
       .get(`/api/bookings/${bookingId}`)
       .set("Authorization", `Bearer ${farmer1Token}`);
@@ -180,7 +187,6 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
       .send({ status: "Accepted" });
     expect(badBookingId.status).toBe(400);
 
-    // Admin cannot self-book equipment they own
     const adminToken = getDemoUserToken("admin", 0);
     const adminEquip = await request(app)
       .post("/api/equipment")
@@ -194,22 +200,23 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
         district: "Thanjavur",
       });
     expect(adminEquip.status).toBe(201);
+    const adminEquipId = bodyAs<{ id: number }>(adminEquip).id;
+
     const selfBook = await request(app)
       .post("/api/bookings")
       .set("Authorization", `Bearer ${adminToken}`)
       .send({
-        equipment_id: adminEquip.body.id,
+        equipment_id: adminEquipId,
         booking_date: "2027-09-01",
         duration_type: "days",
         duration_value: 1,
       });
     expect(selfBook.status).toBe(400);
-    expect(selfBook.body.code).toBe("SELF_BOOKING_NOT_ALLOWED");
+    expect(bodyAs<BookingBody>(selfBook).code).toBe("SELF_BOOKING_NOT_ALLOWED");
     await request(app)
-      .delete(`/api/equipment/${adminEquip.body.id}`)
+      .delete(`/api/equipment/${adminEquipId}`)
       .set("Authorization", `Bearer ${adminToken}`);
 
-    // Farmer can report a listing
     const repRes = await request(app)
       .post("/api/reports")
       .set("Authorization", `Bearer ${farmer1Token}`)

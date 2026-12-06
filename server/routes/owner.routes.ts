@@ -38,6 +38,9 @@ interface OwnerBookingRow {
   farmer_phone: string;
 }
 
+/**
+ * Creates the Express router providing owner fleet, booking, and revenue analytics endpoints.
+ */
 export function createOwnerRouter(): Router {
   const router = Router();
 

@@ -1,11 +1,9 @@
 import type { Request, Response, NextFunction, RequestHandler } from "express";
 import helmet from "helmet";
+import { db } from "../db.ts";
 
 function getAllowedOrigins(): Set<string> {
-  const origins = new Set<string>([
-    "http://localhost:3000",
-    "http://127.0.0.1:3000",
-  ]);
+  const origins = new Set<string>(["http://localhost:3000", "http://127.0.0.1:3000"]);
   const appUrl = process.env.APP_URL?.trim();
   if (appUrl && appUrl !== "MY_APP_URL") {
     try {
@@ -29,7 +27,11 @@ function buildHelmet(isProduction: boolean): RequestHandler {
       directives: {
         defaultSrc: ["'self'"],
         imgSrc: ["'self'", "data:", "blob:", "https://*.tile.openstreetmap.org"],
-        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        styleSrc: ["'self'", "https://fonts.googleapis.com"],
+        styleSrcElem: isProduction
+          ? ["'self'", "https://fonts.googleapis.com"]
+          : ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        styleSrcAttr: ["'unsafe-inline'"],
         fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
         connectSrc: isProduction ? ["'self'"] : ["'self'", "ws:", "wss:"],
         scriptSrc: isProduction ? ["'self'"] : ["'self'", "'unsafe-inline'"],
@@ -52,15 +54,20 @@ export const helmetMiddleware: RequestHandler = (req, res, next) => {
   activeHelmet(req, res, next);
 };
 
-export function securityHeadersMiddleware(
-  _req: Request,
-  res: Response,
-  next: NextFunction
-): void {
+/**
+ * Applies Permissions-Policy and safe Cross-Origin-Embedder-Policy headers on API responses.
+ */
+export function securityHeadersMiddleware(req: Request, res: Response, next: NextFunction): void {
   res.setHeader("Permissions-Policy", "camera=(), geolocation=(self), microphone=(self)");
+  if (req.path.startsWith("/api")) {
+    res.setHeader("Cross-Origin-Embedder-Policy", "require-corp");
+  }
   next();
 }
 
+/**
+ * Enforces an origin allowlist for browser CORS requests while blocking untrusted cross-origin API calls.
+ */
 export function corsMiddleware(req: Request, res: Response, next: NextFunction): void {
   const origin = req.headers.origin;
   if (!origin) {
@@ -85,30 +92,43 @@ export function corsMiddleware(req: Request, res: Response, next: NextFunction):
   }
 
   if (req.path.startsWith("/api")) {
-    res.status(403).json({ error: "Cross-origin request blocked by policy.", code: "CORS_FORBIDDEN" });
+    res
+      .status(403)
+      .json({ error: "Cross-origin request blocked by policy.", code: "CORS_FORBIDDEN" });
     return;
   }
   next();
 }
 
-interface RateBucket {
-  count: number;
-  resetAt: number;
+let rateLimitTableReady = false;
+function ensureRateLimitTable(): void {
+  if (rateLimitTableReady) return;
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      key TEXT PRIMARY KEY,
+      count INTEGER NOT NULL,
+      reset_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_rate_limits_reset ON rate_limits(reset_at);
+  `);
+  rateLimitTableReady = true;
 }
 
+/**
+ * Creates a SQLite-backed sliding-window rate limiter shared across server restarts and workers.
+ */
 export function createRateLimiter(options: {
   windowMs: number;
   maxRequests: number;
   keyPrefix: string;
   keyGenerator?: (req: Request) => string;
 }): RequestHandler {
-  const store = new Map<string, RateBucket>();
-
   const pruneExpired = (now: number) => {
-    for (const [k, bucket] of store.entries()) {
-      if (bucket.resetAt <= now) {
-        store.delete(k);
-      }
+    try {
+      ensureRateLimitTable();
+      db.prepare("DELETE FROM rate_limits WHERE reset_at <= ?").run(now);
+    } catch {
+      // Ignore cleanup errors on shutdown
     }
   };
 
@@ -122,26 +142,37 @@ export function createRateLimiter(options: {
       return;
     }
 
+    ensureRateLimitTable();
     const now = Date.now();
-    if (store.size > 1000) {
-      pruneExpired(now);
-    }
-
     const clientKey = options.keyGenerator
       ? options.keyGenerator(req)
       : req.ip || req.socket.remoteAddress || "unknown";
     const key = `${options.keyPrefix}:${clientKey}`;
 
-    const existing = store.get(key);
-    if (!existing || existing.resetAt <= now) {
-      store.set(key, { count: 1, resetAt: now + options.windowMs });
-      next();
-      return;
-    }
+    const checkTx = db.transaction((): { allowed: boolean; resetAt: number } => {
+      const existing = db
+        .prepare("SELECT count, reset_at FROM rate_limits WHERE key = ?")
+        .get(key) as { count: number; reset_at: number } | undefined;
 
-    existing.count += 1;
-    if (existing.count > options.maxRequests) {
-      const retrySec = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
+      if (!existing || existing.reset_at <= now) {
+        const resetAt = now + options.windowMs;
+        db.prepare(
+          "INSERT OR REPLACE INTO rate_limits (key, count, reset_at) VALUES (?, 1, ?)"
+        ).run(key, resetAt);
+        return { allowed: true, resetAt };
+      }
+
+      const nextCount = existing.count + 1;
+      db.prepare("UPDATE rate_limits SET count = ? WHERE key = ?").run(nextCount, key);
+      if (nextCount > options.maxRequests) {
+        return { allowed: false, resetAt: existing.reset_at };
+      }
+      return { allowed: true, resetAt: existing.reset_at };
+    });
+
+    const outcome = checkTx();
+    if (!outcome.allowed) {
+      const retrySec = Math.max(1, Math.ceil((outcome.resetAt - now) / 1000));
       res.setHeader("Retry-After", String(retrySec));
       res.status(429).json({
         error: "Too many requests. Please try again shortly.",
@@ -188,4 +219,103 @@ export function detectImageSignature(buffer: Buffer): "jpeg" | "png" | "webp" | 
   }
 
   return null;
+}
+
+/**
+ * Strips EXIF/GPS/XMP/IPTC metadata chunks from JPEG, PNG, and WebP buffers without external native dependencies.
+ */
+export function stripImageMetadata(buffer: Buffer, format: "jpeg" | "png" | "webp"): Buffer {
+  if (format === "jpeg") {
+    if (buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) return buffer;
+    const chunks: Buffer[] = [buffer.subarray(0, 2)];
+    let offset = 2;
+    while (offset + 1 < buffer.length) {
+      if (buffer[offset] !== 0xff) break;
+      const marker = buffer[offset + 1];
+      // Standalone markers (RST0-RST7, TEM, SOI, EOI)
+      if (marker === 0xd9) {
+        chunks.push(buffer.subarray(offset, offset + 2));
+        break;
+      }
+      if (marker === 0x00 || (marker >= 0xd0 && marker <= 0xd8)) {
+        chunks.push(buffer.subarray(offset, offset + 2));
+        offset += 2;
+        continue;
+      }
+      // Start of Scan (0xDA) - remainder of stream is entropy-coded image data through EOI
+      if (marker === 0xda) {
+        chunks.push(buffer.subarray(offset));
+        break;
+      }
+      if (offset + 4 > buffer.length) {
+        chunks.push(buffer.subarray(offset));
+        break;
+      }
+      const segLength = buffer.readUInt16BE(offset + 2);
+      const nextOffset = offset + 2 + segLength;
+      if (segLength < 2 || nextOffset > buffer.length) {
+        chunks.push(buffer.subarray(offset));
+        break;
+      }
+      // Strip APP1..APP15 (0xE1-0xEF: EXIF/GPS/XMP/IPTC) and COM (0xFE)
+      const isMetadataMarker = (marker >= 0xe1 && marker <= 0xef) || marker === 0xfe;
+      if (!isMetadataMarker) {
+        chunks.push(buffer.subarray(offset, nextOffset));
+      }
+      offset = nextOffset;
+    }
+    return chunks.length > 1 ? Buffer.concat(chunks) : buffer;
+  }
+
+  if (format === "png") {
+    if (buffer.length < 24) return buffer;
+    const STRIP_CHUNKS = new Set(["eXIf", "tEXt", "zTXt", "iTXt", "tIME"]);
+    const chunks: Buffer[] = [buffer.subarray(0, 8)];
+    let offset = 8;
+    while (offset + 12 <= buffer.length) {
+      const dataLen = buffer.readUInt32BE(offset);
+      const chunkTotal = 12 + dataLen;
+      if (offset + chunkTotal > buffer.length) {
+        return buffer;
+      }
+      const chunkType = buffer.subarray(offset + 4, offset + 8).toString("ascii");
+      if (!STRIP_CHUNKS.has(chunkType)) {
+        chunks.push(buffer.subarray(offset, offset + chunkTotal));
+      }
+      offset += chunkTotal;
+      if (chunkType === "IEND") break;
+    }
+    return Buffer.concat(chunks);
+  }
+
+  // WebP
+  if (buffer.length < 16) return buffer;
+  const STRIP_WEBP = new Set(["EXIF", "XMP "]);
+  const keptSubchunks: Buffer[] = [];
+  let offset = 12;
+  while (offset + 8 <= buffer.length) {
+    const fourcc = buffer.subarray(offset, offset + 4).toString("ascii");
+    const size = buffer.readUInt32LE(offset + 4);
+    const paddedSize = size + (size % 2);
+    const total = 8 + paddedSize;
+    if (offset + total > buffer.length) {
+      return buffer;
+    }
+    if (!STRIP_WEBP.has(fourcc)) {
+      const slice = Buffer.from(buffer.subarray(offset, offset + total));
+      if (fourcc === "VP8X" && slice.length >= 9) {
+        // Clear EXIF (bit 3 = 0x08) and XMP (bit 2 = 0x04) metadata flags
+        slice[8] = slice[8] & ~0x0c;
+      }
+      keptSubchunks.push(slice);
+    }
+    offset += total;
+  }
+  const body = Buffer.concat(keptSubchunks);
+  const out = Buffer.alloc(12 + body.length);
+  out.write("RIFF", 0, "ascii");
+  out.writeUInt32LE(4 + body.length, 4);
+  out.write("WEBP", 8, "ascii");
+  body.copy(out, 12);
+  return out;
 }

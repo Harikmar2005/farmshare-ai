@@ -1,6 +1,11 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import request from "supertest";
-import { getTestApp, getDemoUserId, getDemoUserToken } from "./testApp.ts";
+import { bodyAs, getTestApp, getDemoUserId, getDemoUserToken } from "./testApp.ts";
+
+interface IdBody {
+  id: number;
+  code?: string;
+}
 
 describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
   const app = getTestApp();
@@ -26,8 +31,9 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
     const ownerOverview = await request(app)
       .get("/api/owner/overview")
       .set("Authorization", `Bearer ${owner1Token}`);
-    owner1EquipId = ownerOverview.body.listings[0].id;
-    owner1AltEquipId = ownerOverview.body.listings[1]?.id || owner1EquipId;
+    const overviewBody = bodyAs<{ listings: Array<{ id: number }> }>(ownerOverview);
+    owner1EquipId = overviewBody.listings[0].id;
+    owner1AltEquipId = overviewBody.listings[1]?.id || owner1EquipId;
   });
 
   it("prevents double-booking (409), blocked-date booking (409), self-booking (400), and owner booking (403)", async () => {
@@ -45,7 +51,6 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
       });
     expect(firstBooking.status).toBe(201);
 
-    // Double booking by another farmer on the same active date -> 409
     const doubleBook = await request(app)
       .post("/api/bookings")
       .set("Authorization", `Bearer ${farmer2Token}`)
@@ -56,9 +61,8 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
         duration_value: 1,
       });
     expect(doubleBook.status).toBe(409);
-    expect(doubleBook.body.code).toBe("BOOKING_CONFLICT");
+    expect(bodyAs<IdBody>(doubleBook).code).toBe("BOOKING_CONFLICT");
 
-    // Blocked date -> 409
     const blockedDate = "2028-01-20";
     const blockRes = await request(app)
       .post(`/api/equipment/${owner1EquipId}/availability`)
@@ -77,7 +81,6 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
       });
     expect(bookBlocked.status).toBe(409);
 
-    // Owner role cannot call POST /api/bookings -> 403
     const ownerCannotBook = await request(app)
       .post("/api/bookings")
       .set("Authorization", `Bearer ${owner2Token}`)
@@ -89,7 +92,6 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
       });
     expect(ownerCannotBook.status).toBe(403);
 
-    // Self-booking (admin owning a listing and attempting to book it) -> 400
     const adminListing = await request(app)
       .post("/api/equipment")
       .set("Authorization", `Bearer ${adminToken}`)
@@ -102,26 +104,26 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
         district: "Thanjavur",
       });
     expect(adminListing.status).toBe(201);
+    const adminListingId = bodyAs<IdBody>(adminListing).id;
 
     const selfBook = await request(app)
       .post("/api/bookings")
       .set("Authorization", `Bearer ${adminToken}`)
       .send({
-        equipment_id: adminListing.body.id,
+        equipment_id: adminListingId,
         booking_date: "2028-02-01",
         duration_type: "days",
         duration_value: 1,
       });
     expect(selfBook.status).toBe(400);
-    expect(selfBook.body.code).toBe("SELF_BOOKING_NOT_ALLOWED");
+    expect(bodyAs<IdBody>(selfBook).code).toBe("SELF_BOOKING_NOT_ALLOWED");
 
     await request(app)
-      .delete(`/api/equipment/${adminListing.body.id}`)
+      .delete(`/api/equipment/${adminListingId}`)
       .set("Authorization", `Bearer ${adminToken}`);
   });
 
   it("verifies all valid & invalid status transitions and role enforcement", async () => {
-    // 1. Pending -> Accepted -> Completed
     const b1 = await request(app)
       .post("/api/bookings")
       .set("Authorization", `Bearer ${farmer1Token}`)
@@ -132,58 +134,50 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
         duration_value: 1,
       });
     expect(b1.status).toBe(201);
-    const id1 = b1.body.id as number;
+    const id1 = bodyAs<IdBody>(b1).id;
 
-    // Farmer cannot accept -> 403
     const farmerAccept = await request(app)
       .patch(`/api/bookings/${id1}/status`)
       .set("Authorization", `Bearer ${farmer1Token}`)
       .send({ status: "Accepted" });
     expect(farmerAccept.status).toBe(403);
 
-    // Pending -> Completed is invalid -> 409
     const pendingToComplete = await request(app)
       .patch(`/api/bookings/${id1}/status`)
       .set("Authorization", `Bearer ${owner1Token}`)
       .send({ status: "Completed" });
     expect(pendingToComplete.status).toBe(409);
 
-    // Review rejected while Pending -> 400
     const reviewPending = await request(app)
       .post("/api/reviews")
       .set("Authorization", `Bearer ${farmer1Token}`)
       .send({ booking_id: id1, rating: 5, comment: "Premature review" });
     expect(reviewPending.status).toBe(400);
 
-    // Pending -> Accepted (valid)
     const acceptRes = await request(app)
       .patch(`/api/bookings/${id1}/status`)
       .set("Authorization", `Bearer ${owner1Token}`)
       .send({ status: "Accepted" });
     expect(acceptRes.status).toBe(200);
 
-    // Review rejected while Accepted (must be Completed) -> 400
     const reviewAccepted = await request(app)
       .post("/api/reviews")
       .set("Authorization", `Bearer ${farmer1Token}`)
       .send({ booking_id: id1, rating: 5, comment: "Not completed yet" });
     expect(reviewAccepted.status).toBe(400);
 
-    // Accepted -> Completed (valid)
     const completeRes = await request(app)
       .patch(`/api/bookings/${id1}/status`)
       .set("Authorization", `Bearer ${owner1Token}`)
       .send({ status: "Completed" });
     expect(completeRes.status).toBe(200);
 
-    // Completed -> Cancelled (invalid) -> 409
     const completedToCancelled = await request(app)
       .patch(`/api/bookings/${id1}/status`)
       .set("Authorization", `Bearer ${farmer1Token}`)
       .send({ status: "Cancelled" });
     expect(completedToCancelled.status).toBe(409);
 
-    // Review succeeds after Completed -> 201, duplicate -> 409
     const revOk = await request(app)
       .post("/api/reviews")
       .set("Authorization", `Bearer ${farmer1Token}`)
@@ -196,7 +190,6 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
       .send({ booking_id: id1, rating: 4, comment: "Second review not allowed." });
     expect(revDup.status).toBe(409);
 
-    // 2. Pending -> Rejected (valid), Rejected -> Accepted (invalid)
     const b2 = await request(app)
       .post("/api/bookings")
       .set("Authorization", `Bearer ${farmer1Token}`)
@@ -206,7 +199,7 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
         duration_type: "hours",
         duration_value: 2,
       });
-    const id2 = b2.body.id as number;
+    const id2 = bodyAs<IdBody>(b2).id;
 
     const rejectRes = await request(app)
       .patch(`/api/bookings/${id2}/status`)
@@ -220,7 +213,6 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
       .send({ status: "Accepted" });
     expect(rejectedToAccepted.status).toBe(409);
 
-    // 3. Pending -> Cancelled (valid), Cancelled -> Accepted (invalid)
     const b3 = await request(app)
       .post("/api/bookings")
       .set("Authorization", `Bearer ${farmer1Token}`)
@@ -230,7 +222,7 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
         duration_type: "hours",
         duration_value: 2,
       });
-    const id3 = b3.body.id as number;
+    const id3 = bodyAs<IdBody>(b3).id;
 
     const cancelPending = await request(app)
       .patch(`/api/bookings/${id3}/status`)
@@ -244,7 +236,6 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
       .send({ status: "Accepted" });
     expect(cancelledToAccepted.status).toBe(409);
 
-    // 4. Accepted -> Cancelled (valid by farmer)
     const b4 = await request(app)
       .post("/api/bookings")
       .set("Authorization", `Bearer ${farmer1Token}`)
@@ -254,7 +245,7 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
         duration_type: "days",
         duration_value: 1,
       });
-    const id4 = b4.body.id as number;
+    const id4 = bodyAs<IdBody>(b4).id;
 
     await request(app)
       .patch(`/api/bookings/${id4}/status`)
@@ -276,22 +267,23 @@ describe("Full Booking Lifecycle, Authorization & Review Flow", () => {
       request(app).get("/api/bookings").set("Authorization", `Bearer ${adminToken}`),
     ]);
 
+    const farmerBookings = bodyAs<{ bookings: Array<{ farmer_id: number }> }>(farmerRes).bookings;
+    const otherBookings = bodyAs<{ bookings: Array<{ farmer_id: number }> }>(
+      otherFarmerRes
+    ).bookings;
+    const ownerBookings = bodyAs<{ bookings: Array<{ owner_id: number }> }>(ownerRes).bookings;
+    const adminBookings = bodyAs<{ bookings: unknown[] }>(adminRes).bookings;
+
     expect(farmerRes.status).toBe(200);
-    expect(
-      farmerRes.body.bookings.every((b: { farmer_id: number }) => b.farmer_id === farmer1Id)
-    ).toBe(true);
+    expect(farmerBookings.every((b) => b.farmer_id === farmer1Id)).toBe(true);
 
     expect(otherFarmerRes.status).toBe(200);
-    expect(
-      otherFarmerRes.body.bookings.some((b: { farmer_id: number }) => b.farmer_id === farmer1Id)
-    ).toBe(false);
+    expect(otherBookings.some((b) => b.farmer_id === farmer1Id)).toBe(false);
 
     expect(ownerRes.status).toBe(200);
-    expect(
-      ownerRes.body.bookings.every((b: { owner_id: number }) => b.owner_id === owner1Id)
-    ).toBe(true);
+    expect(ownerBookings.every((b) => b.owner_id === owner1Id)).toBe(true);
 
     expect(adminRes.status).toBe(200);
-    expect(adminRes.body.bookings.length).toBeGreaterThanOrEqual(farmerRes.body.bookings.length);
+    expect(adminBookings.length).toBeGreaterThanOrEqual(farmerBookings.length);
   });
 });

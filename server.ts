@@ -3,13 +3,14 @@ import express from "express";
 import fs from "fs";
 import path from "path";
 import { createServer as createViteServer } from "vite";
-import { initSchema } from "./server/db.ts";
+import { db, initSchema, optimizeDatabase } from "./server/db.ts";
 import { seedDatabase } from "./server/seed.ts";
 import { createApp } from "./server/app.ts";
 
 async function startServer() {
   initSchema();
   await seedDatabase();
+  optimizeDatabase();
 
   const app = createApp();
   const PORT = Number(process.env.PORT || 3000);
@@ -23,6 +24,20 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), "dist");
+    app.use(
+      "/assets",
+      express.static(path.resolve(distDir, "assets"), {
+        maxAge: "365d",
+        immutable: true,
+      })
+    );
+    app.use(
+      "/src/assets",
+      express.static(path.resolve(distDir, "src/assets"), {
+        maxAge: "365d",
+        immutable: true,
+      })
+    );
     app.use(express.static(distDir));
     app.get("/{*path}", (_req, res) => {
       const indexFile = path.resolve(distDir, "index.html");
@@ -34,9 +49,38 @@ async function startServer() {
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  const server = app.listen(PORT, "0.0.0.0", () => {
     console.log(`FarmShare AI server running at http://0.0.0.0:${PORT}`);
   });
+
+  let shuttingDown = false;
+  const shutdown = (signal: string) => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    console.log(`Received ${signal}, shutting down FarmShare AI gracefully...`);
+
+    const forceTimer = setTimeout(() => {
+      console.error("Forced shutdown after timeout.");
+      process.exit(1);
+    }, 10_000);
+    forceTimer.unref();
+
+    server.close((err) => {
+      try {
+        db.close();
+      } catch {
+        // Ignore DB close errors during shutdown
+      }
+      if (err) {
+        console.error("Error while closing HTTP server:", err);
+        process.exit(1);
+      }
+      process.exit(0);
+    });
+  };
+
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
 }
 
 startServer().catch((err) => {

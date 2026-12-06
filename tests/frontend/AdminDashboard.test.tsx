@@ -3,6 +3,8 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { AdminDashboard } from "../../src/components/dashboard/AdminDashboard.tsx";
 import type { UserAccount } from "../../src/types.ts";
+import { expectNoAxeViolations } from "./axeHelper.ts";
+import { jsonResponse, requestUrl } from "./fetchHelper.ts";
 
 vi.mock("recharts", () => ({
   ResponsiveContainer: ({ children }: { children: React.ReactNode }) => (
@@ -35,56 +37,54 @@ const demoAdmin: UserAccount = {
 
 describe("AdminDashboard component", () => {
   it("displays platform KPIs, governance tabs, and executes owner verification", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
-      const url = String(input);
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = requestUrl(input);
       if (url.includes("/api/admin/overview")) {
-        return {
-          ok: true,
-          json: async () => ({
-            stats: {
-              total_farmers: 12,
-              total_owners: 6,
-              total_equipment: 28,
-              total_bookings: 14,
-              pending_verifications: 1,
-              open_reports: 1,
+        return jsonResponse({
+          stats: {
+            total_farmers: 12,
+            total_owners: 6,
+            total_equipment: 28,
+            total_bookings: 14,
+            pending_verifications: 1,
+            open_reports: 1,
+          },
+          verifications: [
+            {
+              owner_user_id: 21,
+              full_name: "Senthil Nathan",
+              business_name: "Kaveri Implements",
+              district: "Trichy",
+              document_ref: "TN-AGRO-2026-01",
+              notes: "RC verified",
+              status: "pending",
             },
-            verifications: [
-              {
-                owner_user_id: 21,
-                full_name: "Senthil Nathan",
-                business_name: "Kaveri Implements",
-                district: "Trichy",
-                document_ref: "TN-AGRO-2026-01",
-                notes: "RC verified",
-                status: "pending",
-              },
-            ],
-            reports: [
-              {
-                id: 7,
-                equipment_name: "Drone Sprayer X1",
-                district: "Erode",
-                reporter_name: "Muthu",
-                reason: "Pricing mismatch",
-                details: "Charged extra battery fee",
-                status: "open",
-              },
-            ],
-            equipment: [],
-            users: [],
-            bookings: [],
-            category_breakdown: [{ name: "Harvesting", count: 4 }],
-          }),
-        } as Response;
+          ],
+          reports: [
+            {
+              id: 7,
+              equipment_name: "Drone Sprayer X1",
+              district: "Erode",
+              reporter_name: "Muthu",
+              reason: "Pricing mismatch",
+              details: "Charged extra battery fee",
+              status: "open",
+            },
+          ],
+          equipment: [],
+          users: [],
+          bookings: [],
+          category_breakdown: [{ name: "Harvesting", count: 4 }],
+        });
       }
-      return { ok: true, json: async () => ({ ok: true }) } as Response;
+      return jsonResponse({ ok: true });
     });
 
-    render(<AdminDashboard user={demoAdmin} refreshSignal={0} />);
+    const { container } = render(<AdminDashboard user={demoAdmin} refreshSignal={0} />);
 
     expect(await screen.findByText("FarmShare AI Operations")).toBeInTheDocument();
     expect(screen.getByText("Kaveri Implements")).toBeInTheDocument();
+    await expectNoAxeViolations(container);
 
     fireEvent.click(screen.getByRole("button", { name: "Verify" }));
     await waitFor(() =>

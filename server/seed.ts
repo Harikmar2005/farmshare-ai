@@ -1,15 +1,30 @@
 import crypto from "crypto";
 import { db, DISTRICT_COORDS } from "./db.ts";
 import { hashPassword } from "./auth.ts";
+import { invalidateEquipmentCaches } from "./lib/cache.ts";
 
-const IMG_TRACTOR = "/src/assets/images/equip_tractor_rotavator_1796303237658.jpg";
-const IMG_HARVESTER = "/src/assets/images/equip_combine_harvester_1796303239072.jpg";
-const IMG_DRONE = "/src/assets/images/equip_drone_sprayer_1796303239850.jpg";
-const IMG_IRRIGATION = "/src/assets/images/equip_solar_irrigation_1796303239741.jpg";
-const IMG_TILLER = "/src/assets/images/equip_tiller_transplanter_1796303240084.jpg";
+const IMG_TRACTOR = "/src/assets/images/equip_tractor_rotavator_1796303237658.webp";
+const IMG_HARVESTER = "/src/assets/images/equip_combine_harvester_1796303239072.webp";
+const IMG_DRONE = "/src/assets/images/equip_drone_sprayer_1796303239850.webp";
+const IMG_IRRIGATION = "/src/assets/images/equip_solar_irrigation_1796303239741.webp";
+const IMG_TILLER = "/src/assets/images/equip_tiller_transplanter_1796303240084.webp";
 
+/**
+ * Populates initial demonstration categories, users, 28 Tamil Nadu machinery listings, bookings, and reviews if empty.
+ */
 export async function seedDatabase(): Promise<void> {
-  const existingUsers = db.prepare("SELECT COUNT(*) AS count FROM users").get() as { count: number };
+  const migrated = db
+    .prepare(
+      "UPDATE equipment SET image_url = REPLACE(image_url, '.jpg', '.webp') WHERE image_url LIKE '/src/assets/images/%.jpg'"
+    )
+    .run();
+  if (migrated.changes > 0) {
+    invalidateEquipmentCaches();
+  }
+
+  const existingUsers = db.prepare("SELECT COUNT(*) AS count FROM users").get() as {
+    count: number;
+  };
   if (existingUsers.count > 0) {
     return;
   }
@@ -50,7 +65,8 @@ export async function seedDatabase(): Promise<void> {
         slug: "sowing-planting",
         name: "Sowing and Planting",
         tamil_name: "விதைப்பு மற்றும் நடவு",
-        description: "Seed drills, multi-crop planters, rice transplanters, and fertilizer spreaders.",
+        description:
+          "Seed drills, multi-crop planters, rice transplanters, and fertilizer spreaders.",
         icon_key: "sprout",
       },
       {
@@ -64,21 +80,24 @@ export async function seedDatabase(): Promise<void> {
         slug: "crop-protection",
         name: "Crop Protection",
         tamil_name: "பயிர் பாதுகாப்பு",
-        description: "Agricultural sprayers, power sprayers, drone sprayers, and inter-row weeders.",
+        description:
+          "Agricultural sprayers, power sprayers, drone sprayers, and inter-row weeders.",
         icon_key: "shield",
       },
       {
         slug: "harvesting",
         name: "Harvesting",
         tamil_name: "அறுவடை",
-        description: "Track combine harvesters, paddy reapers, threshers, and sugarcane harvesters.",
+        description:
+          "Track combine harvesters, paddy reapers, threshers, and sugarcane harvesters.",
         icon_key: "wheat",
       },
       {
         slug: "post-harvesting",
         name: "Post-Harvesting",
         tamil_name: "அறுவடைக்குப் பின்",
-        description: "Grain dryers, portable rice mills, groundnut shellers, and winnowing machines.",
+        description:
+          "Grain dryers, portable rice mills, groundnut shellers, and winnowing machines.",
         icon_key: "package",
       },
       {
@@ -413,7 +432,12 @@ export async function seedDatabase(): Promise<void> {
         lat: 10.7235,
         lng: 79.0672,
         cond: "Excellent",
-        specs: { Engine: "50 HP 3-Cyl Diesel", Drive: "4WD", Width: "6 ft Rotavator", Fuel: "Included / Hourly" },
+        specs: {
+          Engine: "50 HP 3-Cyl Diesel",
+          Drive: "4WD",
+          Width: "6 ft Rotavator",
+          Fuel: "Included / Hourly",
+        },
         crops: ["Paddy", "Sugarcane", "Black Gram", "Maize"],
         acts: ["Paddy field preparation", "Primary tillage", "Soil pulverization"],
       },
@@ -433,7 +457,12 @@ export async function seedDatabase(): Promise<void> {
         lat: 11.0282,
         lng: 77.1257,
         cond: "Excellent",
-        specs: { Engine: "13 HP Diesel", TillingWidth: "600 mm", Weight: "415 kg", IdealPlot: "0.5 - 3 Acres" },
+        specs: {
+          Engine: "13 HP Diesel",
+          TillingWidth: "600 mm",
+          Weight: "415 kg",
+          IdealPlot: "0.5 - 3 Acres",
+        },
         crops: ["Coconut", "Banana", "Turmeric", "Vegetables"],
         acts: ["Paddy field preparation", "Garden & orchard tilling", "Inter-cultivation"],
       },
@@ -453,7 +482,12 @@ export async function seedDatabase(): Promise<void> {
         lat: 10.9532,
         lng: 78.4446,
         cond: "Good",
-        specs: { Tynes: "9 Heavy Spring Tynes", WorkingWidth: "2.1 m", TractorReq: "40+ HP included", Depth: "Up to 22 cm" },
+        specs: {
+          Tynes: "9 Heavy Spring Tynes",
+          WorkingWidth: "2.1 m",
+          TractorReq: "40+ HP included",
+          Depth: "Up to 22 cm",
+        },
         crops: ["Groundnut", "Cotton", "Maize", "Sorghum"],
         acts: ["Primary tillage", "Secondary tillage", "Groundnut sowing"],
       },
@@ -473,7 +507,11 @@ export async function seedDatabase(): Promise<void> {
         lat: 9.8245,
         lng: 77.9866,
         cond: "Good",
-        specs: { Discs: "3 x 660 mm Boron Steel", Depth: "25 - 30 cm", Tractor: "48 HP Mahindra Included" },
+        specs: {
+          Discs: "3 x 660 mm Boron Steel",
+          Depth: "25 - 30 cm",
+          Tractor: "48 HP Mahindra Included",
+        },
         crops: ["Sugarcane", "Cotton", "Groundnut"],
         acts: ["Deep ploughing", "Primary tillage", "Sugarcane cultivation"],
       },
@@ -535,7 +573,12 @@ export async function seedDatabase(): Promise<void> {
         lat: 10.741,
         lng: 79.092,
         cond: "Excellent",
-        specs: { Rows: "8 Rows", RowSpacing: "30 cm", Capacity: "3.5 Acres / Day", Operator: "Trained Pilot Included" },
+        specs: {
+          Rows: "8 Rows",
+          RowSpacing: "30 cm",
+          Capacity: "3.5 Acres / Day",
+          Operator: "Trained Pilot Included",
+        },
         crops: ["Paddy"],
         acts: ["Paddy transplantation", "Sowing and planting"],
       },
@@ -555,7 +598,11 @@ export async function seedDatabase(): Promise<void> {
         lat: 9.985,
         lng: 78.241,
         cond: "Good",
-        specs: { Rows: "9 Adjustable Openers", Hopper: "80 kg Seed + Fertilizer", Coverage: "6 Acres / Day" },
+        specs: {
+          Rows: "9 Adjustable Openers",
+          Hopper: "80 kg Seed + Fertilizer",
+          Coverage: "6 Acres / Day",
+        },
         crops: ["Groundnut", "Black Gram", "Maize", "Sorghum"],
         acts: ["Groundnut sowing", "Sowing and planting"],
       },
@@ -575,7 +622,11 @@ export async function seedDatabase(): Promise<void> {
         lat: 10.715,
         lng: 77.042,
         cond: "Excellent",
-        specs: { Rows: "4 Rows", Depth: "3 - 8 cm Adjustable", SeedPlate: "Interchangeable Plates" },
+        specs: {
+          Rows: "4 Rows",
+          Depth: "3 - 8 cm Adjustable",
+          SeedPlate: "Interchangeable Plates",
+        },
         crops: ["Groundnut", "Maize", "Cotton"],
         acts: ["Groundnut sowing", "Sowing and planting"],
       },
@@ -595,7 +646,11 @@ export async function seedDatabase(): Promise<void> {
         lat: 10.858,
         lng: 78.795,
         cond: "Good",
-        specs: { Hopper: "400 Litres Corrosion-Proof", SpreadWidth: "10 - 14 m", Output: "12 Acres / Hour" },
+        specs: {
+          Hopper: "400 Litres Corrosion-Proof",
+          SpreadWidth: "10 - 14 m",
+          Output: "12 Acres / Hour",
+        },
         crops: ["Paddy", "Sugarcane", "Maize"],
         acts: ["Basal fertilization", "Sowing and planting"],
       },
@@ -617,7 +672,12 @@ export async function seedDatabase(): Promise<void> {
         lat: 11.009,
         lng: 77.092,
         cond: "Excellent",
-        specs: { Power: "5 HP DC Brushless", Head: "35 m Max", Flow: "1,40,000 L/Day", FuelCost: "Zero (Solar)" },
+        specs: {
+          Power: "5 HP DC Brushless",
+          Head: "35 m Max",
+          Flow: "1,40,000 L/Day",
+          FuelCost: "Zero (Solar)",
+        },
         crops: ["Banana", "Turmeric", "Vegetables", "Coconut"],
         acts: ["Irrigation", "Drip and sprinkler watering"],
       },
@@ -699,7 +759,12 @@ export async function seedDatabase(): Promise<void> {
         lat: 10.752,
         lng: 79.115,
         cond: "Excellent",
-        specs: { Tank: "16 Litres", Swath: "5 meters", Speed: "7 min / Acre", Pilot: "Licensed Operator Included" },
+        specs: {
+          Tank: "16 Litres",
+          Swath: "5 meters",
+          Speed: "7 min / Acre",
+          Pilot: "Licensed Operator Included",
+        },
         crops: ["Paddy", "Sugarcane", "Banana", "Coconut"],
         acts: ["Crop spraying", "Pest and nutrient spraying"],
       },
@@ -759,7 +824,11 @@ export async function seedDatabase(): Promise<void> {
         lat: 9.998,
         lng: 78.312,
         cond: "Good",
-        specs: { Pressure: "40 Bar Max", Hose: "100 m High-Pressure", Reach: "Up to 35 ft Vertical" },
+        specs: {
+          Pressure: "40 Bar Max",
+          Hose: "100 m High-Pressure",
+          Reach: "Up to 35 ft Vertical",
+        },
         crops: ["Coconut", "Banana", "Mango", "Vegetables"],
         acts: ["Crop spraying", "Orchard protection"],
       },
@@ -781,7 +850,12 @@ export async function seedDatabase(): Promise<void> {
         lat: 10.642,
         lng: 79.239,
         cond: "Excellent",
-        specs: { Engine: "69 HP Turbo", CuttingWidth: "2075 mm", Track: "Mud-Spec Rubber Track", Output: "1 Acre / Hour" },
+        specs: {
+          Engine: "69 HP Turbo",
+          CuttingWidth: "2075 mm",
+          Track: "Mud-Spec Rubber Track",
+          Output: "1 Acre / Hour",
+        },
         crops: ["Paddy", "Black Gram"],
         acts: ["Harvesting", "Paddy harvesting"],
       },
@@ -821,7 +895,11 @@ export async function seedDatabase(): Promise<void> {
         lat: 9.835,
         lng: 78.004,
         cond: "Good",
-        specs: { Throughput: "1.8 Tons / Hour", Sieves: "Paddy, Groundnut, Pulse", Drive: "35+ HP PTO" },
+        specs: {
+          Throughput: "1.8 Tons / Hour",
+          Sieves: "Paddy, Groundnut, Pulse",
+          Drive: "35+ HP PTO",
+        },
         crops: ["Paddy", "Groundnut", "Maize", "Black Gram"],
         acts: ["Harvesting", "Threshing"],
       },
@@ -841,7 +919,11 @@ export async function seedDatabase(): Promise<void> {
         lat: 11.601,
         lng: 78.591,
         cond: "Good",
-        specs: { RowSpacing: "4 - 5 ft Paired Row", Output: "12 - 15 Tons / Hour", BilletLength: "25 cm" },
+        specs: {
+          RowSpacing: "4 - 5 ft Paired Row",
+          Output: "12 - 15 Tons / Hour",
+          BilletLength: "25 cm",
+        },
         crops: ["Sugarcane"],
         acts: ["Harvesting", "Sugarcane cultivation"],
       },
@@ -863,7 +945,11 @@ export async function seedDatabase(): Promise<void> {
         lat: 10.779,
         lng: 79.148,
         cond: "Excellent",
-        specs: { Capacity: "2 Tons / Batch", Heating: "Husk / Biomass Burner", MoistureControl: "Digital Sensor" },
+        specs: {
+          Capacity: "2 Tons / Batch",
+          Heating: "Husk / Biomass Burner",
+          MoistureControl: "Digital Sensor",
+        },
         crops: ["Paddy", "Turmeric", "Groundnut", "Maize"],
         acts: ["Post-harvest drying", "Grain processing"],
       },
@@ -905,7 +991,11 @@ export async function seedDatabase(): Promise<void> {
         lat: 11.031,
         lng: 76.971,
         cond: "Excellent",
-        specs: { Payload: "3.5 Tons", Tipping: "Single Cylinder Hydraulic", SidePanels: "Removable Steel" },
+        specs: {
+          Payload: "3.5 Tons",
+          Tipping: "Single Cylinder Hydraulic",
+          SidePanels: "Removable Steel",
+        },
         crops: ["Paddy", "Sugarcane", "Coconut", "Banana"],
         acts: ["Produce transport", "Manure haulage"],
       },
@@ -967,7 +1057,11 @@ export async function seedDatabase(): Promise<void> {
         lat: 11.292,
         lng: 77.594,
         cond: "Excellent",
-        specs: { Engine: "7 HP Petrol", TillingWidth: "45 - 85 cm", Attachments: "Rotary Blades + Ridger" },
+        specs: {
+          Engine: "7 HP Petrol",
+          TillingWidth: "45 - 85 cm",
+          Attachments: "Rotary Blades + Ridger",
+        },
         crops: ["Turmeric", "Vegetables", "Banana", "Groundnut"],
         acts: ["Earthing up", "Weed removal", "Raised bed preparation"],
       },
@@ -1025,18 +1119,138 @@ export async function seedDatabase(): Promise<void> {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
     );
     const sampleBookings = [
-      { eIdx: 0, fIdx: 0, oIdx: 0, date: fmtDate(2), type: "hours", val: 4, price: 3000, notes: "Need puddling for 3.5 acres Samba paddy", status: "Accepted" },
-      { eIdx: 6, fIdx: 0, oIdx: 0, date: fmtDate(6), type: "days", val: 1, price: 5800, notes: "8-row transplanter for main block", status: "Pending" },
-      { eIdx: 14, fIdx: 0, oIdx: 0, date: fmtDate(-5), type: "hours", val: 3, price: 1950, notes: "Foliar micronutrient drone spray", status: "Completed" },
-      { eIdx: 18, fIdx: 1, oIdx: 0, date: fmtDate(3), type: "hours", val: 5, price: 9250, notes: "Wet field paddy harvest near Lalgudi", status: "Pending" },
-      { eIdx: 10, fIdx: 3, oIdx: 1, date: fmtDate(-8), type: "days", val: 2, price: 2900, notes: "Solar irrigation trial for coconut grove", status: "Completed" },
-      { eIdx: 1, fIdx: 3, oIdx: 1, date: fmtDate(5), type: "days", val: 1, price: 2400, notes: "Coconut inter-tilling", status: "Accepted" },
-      { eIdx: 7, fIdx: 2, oIdx: 2, date: fmtDate(-3), type: "days", val: 1, price: 3200, notes: "Groundnut sowing 4 acres", status: "Completed" },
-      { eIdx: 16, fIdx: 5, oIdx: 4, date: fmtDate(4), type: "days", val: 2, price: 2300, notes: "Turmeric inter-row weeding", status: "Pending" },
-      { eIdx: 2, fIdx: 8, oIdx: 3, date: fmtDate(-12), type: "hours", val: 4, price: 2200, notes: "Red soil preparation before monsoon", status: "Completed" },
-      { eIdx: 24, fIdx: 6, oIdx: 1, date: fmtDate(7), type: "days", val: 1, price: 2800, notes: "Paddy bag transport to procurement center", status: "Cancelled" },
-      { eIdx: 26, fIdx: 4, oIdx: 1, date: fmtDate(-2), type: "days", val: 2, price: 1400, notes: "Bund clearing before sugarcane harvest", status: "Completed" },
-      { eIdx: 12, fIdx: 9, oIdx: 4, date: fmtDate(8), type: "days", val: 3, price: 3600, notes: "Rain-gun irrigation for young banana", status: "Accepted" },
+      {
+        eIdx: 0,
+        fIdx: 0,
+        oIdx: 0,
+        date: fmtDate(2),
+        type: "hours",
+        val: 4,
+        price: 3000,
+        notes: "Need puddling for 3.5 acres Samba paddy",
+        status: "Accepted",
+      },
+      {
+        eIdx: 6,
+        fIdx: 0,
+        oIdx: 0,
+        date: fmtDate(6),
+        type: "days",
+        val: 1,
+        price: 5800,
+        notes: "8-row transplanter for main block",
+        status: "Pending",
+      },
+      {
+        eIdx: 14,
+        fIdx: 0,
+        oIdx: 0,
+        date: fmtDate(-5),
+        type: "hours",
+        val: 3,
+        price: 1950,
+        notes: "Foliar micronutrient drone spray",
+        status: "Completed",
+      },
+      {
+        eIdx: 18,
+        fIdx: 1,
+        oIdx: 0,
+        date: fmtDate(3),
+        type: "hours",
+        val: 5,
+        price: 9250,
+        notes: "Wet field paddy harvest near Lalgudi",
+        status: "Pending",
+      },
+      {
+        eIdx: 10,
+        fIdx: 3,
+        oIdx: 1,
+        date: fmtDate(-8),
+        type: "days",
+        val: 2,
+        price: 2900,
+        notes: "Solar irrigation trial for coconut grove",
+        status: "Completed",
+      },
+      {
+        eIdx: 1,
+        fIdx: 3,
+        oIdx: 1,
+        date: fmtDate(5),
+        type: "days",
+        val: 1,
+        price: 2400,
+        notes: "Coconut inter-tilling",
+        status: "Accepted",
+      },
+      {
+        eIdx: 7,
+        fIdx: 2,
+        oIdx: 2,
+        date: fmtDate(-3),
+        type: "days",
+        val: 1,
+        price: 3200,
+        notes: "Groundnut sowing 4 acres",
+        status: "Completed",
+      },
+      {
+        eIdx: 16,
+        fIdx: 5,
+        oIdx: 4,
+        date: fmtDate(4),
+        type: "days",
+        val: 2,
+        price: 2300,
+        notes: "Turmeric inter-row weeding",
+        status: "Pending",
+      },
+      {
+        eIdx: 2,
+        fIdx: 8,
+        oIdx: 3,
+        date: fmtDate(-12),
+        type: "hours",
+        val: 4,
+        price: 2200,
+        notes: "Red soil preparation before monsoon",
+        status: "Completed",
+      },
+      {
+        eIdx: 24,
+        fIdx: 6,
+        oIdx: 1,
+        date: fmtDate(7),
+        type: "days",
+        val: 1,
+        price: 2800,
+        notes: "Paddy bag transport to procurement center",
+        status: "Cancelled",
+      },
+      {
+        eIdx: 26,
+        fIdx: 4,
+        oIdx: 1,
+        date: fmtDate(-2),
+        type: "days",
+        val: 2,
+        price: 1400,
+        notes: "Bund clearing before sugarcane harvest",
+        status: "Completed",
+      },
+      {
+        eIdx: 12,
+        fIdx: 9,
+        oIdx: 4,
+        date: fmtDate(8),
+        type: "days",
+        val: 3,
+        price: 3600,
+        notes: "Rain-gun irrigation for young banana",
+        status: "Accepted",
+      },
     ];
 
     const bookingIds: number[] = [];
@@ -1060,18 +1274,61 @@ export async function seedDatabase(): Promise<void> {
       `INSERT INTO reviews (booking_id, equipment_id, farmer_id, owner_id, rating, comment)
        VALUES (?, ?, ?, ?, ?, ?)`
     );
-    insertReview.run(bookingIds[2], equipIds[14], farmerIds[0], ownerIds[0], 5, "Drone finished 3.5 acres in 25 minutes without flattening any paddy hills.");
-    insertReview.run(bookingIds[4], equipIds[10], farmerIds[3], ownerIds[1], 5, "Zero diesel spend and strong discharge from 8 AM to 4 PM.");
-    insertReview.run(bookingIds[6], equipIds[7], farmerIds[2], ownerIds[2], 4, "Uniform seed depth across all 9 rows; saved two days of manual sowing.");
-    insertReview.run(bookingIds[8], equipIds[2], farmerIds[8], ownerIds[3], 5, "Prompt arrival and clean cultivator blades.");
+    insertReview.run(
+      bookingIds[2],
+      equipIds[14],
+      farmerIds[0],
+      ownerIds[0],
+      5,
+      "Drone finished 3.5 acres in 25 minutes without flattening any paddy hills."
+    );
+    insertReview.run(
+      bookingIds[4],
+      equipIds[10],
+      farmerIds[3],
+      ownerIds[1],
+      5,
+      "Zero diesel spend and strong discharge from 8 AM to 4 PM."
+    );
+    insertReview.run(
+      bookingIds[6],
+      equipIds[7],
+      farmerIds[2],
+      ownerIds[2],
+      4,
+      "Uniform seed depth across all 9 rows; saved two days of manual sowing."
+    );
+    insertReview.run(
+      bookingIds[8],
+      equipIds[2],
+      farmerIds[8],
+      ownerIds[3],
+      5,
+      "Prompt arrival and clean cultivator blades."
+    );
 
     // 9. Seed Sample Notifications
     const insertNotif = db.prepare(
       `INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, ?)`
     );
-    insertNotif.run(farmerIds[0], "Booking Accepted", "Kaveri Delta Agro Rentals accepted your Swaraj 744 XT Tractor booking.", "booking");
-    insertNotif.run(ownerIds[0], "New Booking Request", "Muthukumar Selvam requested Kubota 8-Row Paddy Rice Transplanter.", "booking");
-    insertNotif.run(adminId, "Owner Verification Pending", "Erode GreenTech Equipments submitted TN-AGR-ERD-2025-0912 for verification.", "admin");
+    insertNotif.run(
+      farmerIds[0],
+      "Booking Accepted",
+      "Kaveri Delta Agro Rentals accepted your Swaraj 744 XT Tractor booking.",
+      "booking"
+    );
+    insertNotif.run(
+      ownerIds[0],
+      "New Booking Request",
+      "Muthukumar Selvam requested Kubota 8-Row Paddy Rice Transplanter.",
+      "booking"
+    );
+    insertNotif.run(
+      adminId,
+      "Owner Verification Pending",
+      "Erode GreenTech Equipments submitted TN-AGR-ERD-2025-0912 for verification.",
+      "admin"
+    );
 
     // 10. Seed Sample Reported Listings for Admin Dashboard
     const insertReport = db.prepare(

@@ -1,12 +1,19 @@
 import { useState } from "react";
 import { Tractor, Sprout, Droplets, Shield, Wheat, Package, Truck, Wrench } from "lucide-react";
 
-interface EquipmentVisualProps {
+/** Props for rendering equipment photography with low-bandwidth SVG icon fallback. */
+export interface EquipmentVisualProps {
+  /** Image asset path or uploaded file URL. */
   imageUrl: string;
+  /** Optional visual hint such as photo or svg category badge. */
   imageKind?: string;
+  /** Equipment title used for alt text and fallback captions. */
   name: string;
+  /** Category slug determining the fallback agricultural icon glyph. */
   categorySlug?: string;
+  /** When true, skips image loading to save rural mobile bandwidth. */
   lowBandwidth?: boolean;
+  /** Optional Tailwind sizing classes for the visual container. */
   className?: string;
 }
 
@@ -61,7 +68,10 @@ export function EquipmentVisual({
       <img
         src={imageUrl}
         alt={name}
+        width={800}
+        height={597}
         loading="lazy"
+        decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         className="w-full h-full object-cover"

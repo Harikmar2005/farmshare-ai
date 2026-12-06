@@ -76,7 +76,7 @@ interface DbEquipmentRow {
 
 function parseJsonArray(raw: string | null | undefined): string[] {
   try {
-    const parsed = JSON.parse(raw || "[]");
+    const parsed: unknown = JSON.parse(raw || "[]");
     return Array.isArray(parsed) ? (parsed as string[]) : [];
   } catch {
     return [];
@@ -110,10 +110,12 @@ function getUnavailableEquipmentIds(dateStr?: string): Set<number> {
   return unavailable;
 }
 
-function getAllActiveEquipment(): DbEquipmentRow[] {
-  return db
-    .prepare(
-      `SELECT e.*, c.name AS category_name, c.slug AS category_slug,
+function getCandidateEquipment(input: MatchRequest): DbEquipmentRow[] {
+  const targetCoord = DISTRICT_COORDS[input.district] || DISTRICT_COORDS.Thanjavur;
+  const latDelta = 2.5;
+  const lngDelta = 2.5;
+
+  const baseSelect = `SELECT e.*, c.name AS category_name, c.slug AS category_slug,
               u.full_name AS owner_name,
               COALESCE(op.business_name, u.full_name) AS business_name,
               COALESCE(op.rating_avg, 4.7) AS rating_avg,
@@ -121,10 +123,53 @@ function getAllActiveEquipment(): DbEquipmentRow[] {
        FROM equipment e
        JOIN equipment_categories c ON c.id = e.category_id
        JOIN users u ON u.id = e.owner_id
-       LEFT JOIN owner_profiles op ON op.user_id = e.owner_id
-       WHERE e.status = 'active' AND u.is_active = 1`
+       LEFT JOIN owner_profiles op ON op.user_id = e.owner_id`;
+
+  const cropHint = input.cropType.trim() ? `%${input.cropType.trim().toLowerCase()}%` : null;
+  const reqHint = input.requiredEquipment?.trim()
+    ? `%${input.requiredEquipment.trim().toLowerCase()}%`
+    : null;
+
+  const bounded = db
+    .prepare(
+      `${baseSelect}
+       WHERE e.status = 'active'
+         AND u.is_active = 1
+         AND e.latitude BETWEEN ? AND ?
+         AND e.longitude BETWEEN ? AND ?
+       ORDER BY
+         CASE WHEN ? IS NOT NULL AND (LOWER(e.name) LIKE ? OR LOWER(c.name) LIKE ? OR LOWER(e.description) LIKE ?) THEN 0 ELSE 1 END,
+         CASE WHEN ? IS NOT NULL AND LOWER(e.suitable_crops_json) LIKE ? THEN 0 ELSE 1 END,
+         (ABS(e.latitude - ?) + ABS(e.longitude - ?)) ASC
+       LIMIT 50`
     )
-    .all() as DbEquipmentRow[];
+    .all(
+      targetCoord.lat - latDelta,
+      targetCoord.lat + latDelta,
+      targetCoord.lng - lngDelta,
+      targetCoord.lng + lngDelta,
+      reqHint,
+      reqHint,
+      reqHint,
+      reqHint,
+      cropHint,
+      cropHint,
+      targetCoord.lat,
+      targetCoord.lng
+    ) as DbEquipmentRow[];
+
+  if (bounded.length >= 5) {
+    return bounded;
+  }
+
+  return db
+    .prepare(
+      `${baseSelect}
+       WHERE e.status = 'active' AND u.is_active = 1
+       ORDER BY (ABS(e.latitude - ?) + ABS(e.longitude - ?)) ASC
+       LIMIT 50`
+    )
+    .all(targetCoord.lat, targetCoord.lng) as DbEquipmentRow[];
 }
 
 export interface MatchRequest {
@@ -147,8 +192,11 @@ export interface ScoreBreakdown {
   condition_rating: number;
 }
 
+/**
+ * Scores local equipment against 7 agronomy/logistics criteria and enriches explanations with Gemini AI when configured.
+ */
 export async function recommendEquipment(input: MatchRequest) {
-  const rows = getAllActiveEquipment().map((row) => ({
+  const rows = getCandidateEquipment(input).map((row) => ({
     row,
     crops: parseJsonArray(row.suitable_crops_json),
     acts: parseJsonArray(row.suitable_activities_json),
@@ -182,13 +230,18 @@ export async function recommendEquipment(input: MatchRequest) {
     if (actMatch && reqMatch) actScore = 25;
     else if (actMatch) actScore = 24;
     else if (reqMatch) actScore = 22;
-    else if (actLower.split(" ").some((w) => w.length > 3 && row.description.toLowerCase().includes(w))) {
+    else if (
+      actLower.split(" ").some((w) => w.length > 3 && row.description.toLowerCase().includes(w))
+    ) {
       actScore = 15;
     }
 
     // 2. Crop suitability (20)
     let cropScore = 5;
-    if (cropLower && crops.some((c) => c.toLowerCase().includes(cropLower) || cropLower.includes(c.toLowerCase()))) {
+    if (
+      cropLower &&
+      crops.some((c) => c.toLowerCase().includes(cropLower) || cropLower.includes(c.toLowerCase()))
+    ) {
       cropScore = 20;
     } else if (crops.length >= 3) {
       cropScore = 10;
@@ -253,7 +306,10 @@ export async function recommendEquipment(input: MatchRequest) {
 
     const totalScore = Math.min(
       99,
-      Math.max(15, actScore + cropScore + specScore + distScore + availScore + budgetScore + condScore)
+      Math.max(
+        15,
+        actScore + cropScore + specScore + distScore + availScore + budgetScore + condScore
+      )
     );
 
     const deterministicReason = `${row.name} scores ${totalScore}/100 for ${input.activity || "your task"} on ${input.cropType || "your crop"} (${acres} acres): ${distanceKm} km from ${input.district}, ${row.condition.toLowerCase()} condition, estimated ₹${estimatedCost.toLocaleString("en-IN")}.`;
@@ -345,7 +401,7 @@ ${JSON.stringify(
         GEMINI_TIMEOUT_MS
       );
 
-      const rawJson = JSON.parse((response.text || "{}").trim());
+      const rawJson: unknown = JSON.parse((response.text || "{}").trim());
       const validated = geminiMatchOutputSchema.safeParse(rawJson);
 
       if (validated.success) {
@@ -567,10 +623,18 @@ const ACTIVITY_TEMPLATES: Record<string, ActivityStepTemplate[]> = {
   ],
 };
 
+/**
+ * Generates a staged mechanization plan with required/optional equipment, hours, budget estimate, and nearby matches.
+ */
 export async function getActivityPlan(input: ActivityPlanRequest) {
   const acres = Math.max(0.5, Number(input.farmSizeAcres) || 2);
   const targetCoord = DISTRICT_COORDS[input.district] || DISTRICT_COORDS.Thanjavur;
-  const rows = getAllActiveEquipment();
+  const rows = getCandidateEquipment({
+    cropType: input.cropType,
+    activity: input.activity,
+    farmSizeAcres: acres,
+    district: input.district,
+  });
 
   const template =
     ACTIVITY_TEMPLATES[input.activity] || ACTIVITY_TEMPLATES["Paddy field preparation"];
@@ -653,6 +717,9 @@ export async function getActivityPlan(input: ActivityPlanRequest) {
   };
 }
 
+/**
+ * Processes bilingual Tamil and English voice/text queries into verified local equipment recommendations and booking steps.
+ */
 export async function processFarmVoiceQuery(input: {
   query: string;
   language: "ta" | "en";
@@ -662,7 +729,6 @@ export async function processFarmVoiceQuery(input: {
   const qLower = q.toLowerCase();
   const district = input.district || "Thanjavur";
   const targetCoord = DISTRICT_COORDS[district] || DISTRICT_COORDS.Thanjavur;
-  const rows = getAllActiveEquipment();
 
   const districtAliases: Record<string, string[]> = {
     Thanjavur: ["thanjavur", "தஞ்சாவூர்", "தஞ்சாவூ", "தஞ்சை"],
@@ -681,15 +747,42 @@ export async function processFarmVoiceQuery(input: {
     }
   }
   const activeCoord = DISTRICT_COORDS[detectedDistrict] || targetCoord;
+  const rows = getCandidateEquipment({
+    cropType: "",
+    activity: "",
+    farmSizeAcres: 2,
+    district: detectedDistrict,
+  });
 
   const keywordGroups: Array<{ terms: string[]; matchers: string[] }> = [
-    { terms: ["அறுவடை", "harvest", "combine", "reaper", "நெல் அறுவடை"], matchers: ["harvester", "reaper", "thresher"] },
-    { terms: ["டிராக்டர்", "tractor", "உழவு", "நிலம்", "ரோட்டாவேட்டர்", "rotavator", "plough"], matchers: ["tractor", "rotavator", "plough", "cultivator", "tiller"] },
-    { terms: ["நடவு", "transplanter", "விதை", "seed", "planter"], matchers: ["transplanter", "seed", "planter"] },
-    { terms: ["தெளிப்பான்", "drone", "sprayer", "பூச்சி", "களை", "weeder"], matchers: ["drone", "sprayer", "weeder", "brush cutter"] },
-    { terms: ["நீர்", "பம்ப்", "pump", "irrigation", "பாசனம்", "sprinkler"], matchers: ["pump", "sprinkler", "tanker"] },
-    { terms: ["வண்டி", "trailer", "truck", "போக்குவரத்து", "டிரெய்லர்"], matchers: ["trailer", "truck"] },
-    { terms: ["ஒரு ஏக்கர்", "1 acre", "small", "சிறு", "கருவி"], matchers: ["tiller", "reaper", "weeder", "brush"] },
+    {
+      terms: ["அறுவடை", "harvest", "combine", "reaper", "நெல் அறுவடை"],
+      matchers: ["harvester", "reaper", "thresher"],
+    },
+    {
+      terms: ["டிராக்டர்", "tractor", "உழவு", "நிலம்", "ரோட்டாவேட்டர்", "rotavator", "plough"],
+      matchers: ["tractor", "rotavator", "plough", "cultivator", "tiller"],
+    },
+    {
+      terms: ["நடவு", "transplanter", "விதை", "seed", "planter"],
+      matchers: ["transplanter", "seed", "planter"],
+    },
+    {
+      terms: ["தெளிப்பான்", "drone", "sprayer", "பூச்சி", "களை", "weeder"],
+      matchers: ["drone", "sprayer", "weeder", "brush cutter"],
+    },
+    {
+      terms: ["நீர்", "பம்ப்", "pump", "irrigation", "பாசனம்", "sprinkler"],
+      matchers: ["pump", "sprinkler", "tanker"],
+    },
+    {
+      terms: ["வண்டி", "trailer", "truck", "போக்குவரத்து", "டிரெய்லர்"],
+      matchers: ["trailer", "truck"],
+    },
+    {
+      terms: ["ஒரு ஏக்கர்", "1 acre", "small", "சிறு", "கருவி"],
+      matchers: ["tiller", "reaper", "weeder", "brush"],
+    },
   ];
 
   const matchedTokens: string[] = [];
@@ -703,7 +796,8 @@ export async function processFarmVoiceQuery(input: {
     .map((r) => {
       const dist = haversineKm(activeCoord.lat, activeCoord.lng, r.latitude, r.longitude);
       let rel = 0;
-      const hay = `${r.name} ${r.tamil_name} ${r.description} ${r.category_name} ${r.suitable_crops_json}`.toLowerCase();
+      const hay =
+        `${r.name} ${r.tamil_name} ${r.description} ${r.category_name} ${r.suitable_crops_json}`.toLowerCase();
       for (const tok of matchedTokens) {
         if (hay.includes(tok)) rel += 10;
       }

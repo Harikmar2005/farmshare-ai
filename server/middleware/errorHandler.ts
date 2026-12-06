@@ -15,6 +15,9 @@ export class AppError extends Error {
   }
 }
 
+/**
+ * Wraps synchronous or async route handlers so thrown errors forward cleanly to Express error middleware.
+ */
 export function asyncHandler(
   fn: (req: Request, res: Response, next: NextFunction) => Promise<void> | void
 ): RequestHandler {
@@ -23,6 +26,9 @@ export function asyncHandler(
   };
 }
 
+/**
+ * Middleware validating req.body against a Zod schema and rejecting invalid payloads with 400 VALIDATION_ERROR.
+ */
 export function validateBody<T>(schema: ZodSchema<T>): RequestHandler {
   return (req, _res, next) => {
     const parsed = schema.safeParse(req.body ?? {});
@@ -39,6 +45,47 @@ export function validateBody<T>(schema: ZodSchema<T>): RequestHandler {
   };
 }
 
+/**
+ * Middleware validating route parameters against a Zod schema and storing typed results on res.locals.params.
+ */
+export function validateParams<T>(schema: ZodSchema<T>): RequestHandler {
+  return (req, res, next) => {
+    const parsed = schema.safeParse(req.params ?? {});
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      const msg = firstIssue
+        ? `${firstIssue.path.join(".") || "params"}: ${firstIssue.message}`
+        : "Invalid route parameter.";
+      next(new AppError(400, msg, "VALIDATION_ERROR", parsed.error.issues));
+      return;
+    }
+    res.locals.params = parsed.data;
+    next();
+  };
+}
+
+/**
+ * Middleware validating query string parameters against a Zod schema and storing typed results on res.locals.query.
+ */
+export function validateQuery<T>(schema: ZodSchema<T>): RequestHandler {
+  return (req, res, next) => {
+    const parsed = schema.safeParse(req.query ?? {});
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      const msg = firstIssue
+        ? `${firstIssue.path.join(".") || "query"}: ${firstIssue.message}`
+        : "Invalid query parameter.";
+      next(new AppError(400, msg, "VALIDATION_ERROR", parsed.error.issues));
+      return;
+    }
+    res.locals.query = parsed.data;
+    next();
+  };
+}
+
+/**
+ * Catch-all middleware returning a structured 404 JSON error for unmatched /api routes.
+ */
 export function notFoundHandler(req: Request, res: Response): void {
   res.status(404).json({
     error: `Endpoint ${req.method} ${req.originalUrl} not found.`,
@@ -46,6 +93,9 @@ export function notFoundHandler(req: Request, res: Response): void {
   });
 }
 
+/**
+ * Centralized Express error handler serializing AppError, ZodError, and JSON syntax failures consistently.
+ */
 export function errorHandler(
   err: unknown,
   _req: Request,
@@ -81,8 +131,8 @@ export function errorHandler(
     process.env.NODE_ENV === "production"
       ? "An unexpected internal error occurred."
       : err instanceof Error
-      ? err.message
-      : "Internal server error.";
+        ? err.message
+        : "Internal server error.";
 
   res.status(500).json({
     error: message,

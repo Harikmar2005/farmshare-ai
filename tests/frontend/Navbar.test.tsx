@@ -23,7 +23,10 @@ describe("Navbar component", () => {
     );
 
     expect(screen.getByText("FarmShare AI")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Marketplace" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("button", { name: "Marketplace" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    );
     await expectNoAxeViolations(container);
 
     fireEvent.click(screen.getByRole("button", { name: "AI Matcher" }));
@@ -58,5 +61,27 @@ describe("Navbar component", () => {
     const signOutBtn = screen.getByRole("button", { name: /Muthukumar · Sign Out/i });
     fireEvent.click(signOutBtn);
     expect(onLogout).toHaveBeenCalled();
+  });
+
+  it("toggles navigation chrome between English and Tamil cleanly", async () => {
+    const onToggleLanguage = vi.fn();
+    const { container } = render(
+      <Navbar
+        activeSection="marketplace"
+        onNavigate={vi.fn()}
+        user={null}
+        language="ta"
+        onToggleLanguage={onToggleLanguage}
+        onOpenAuth={vi.fn()}
+        onLogout={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: "சந்தை" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "உள்நுழைக" })).toBeInTheDocument();
+    await expectNoAxeViolations(container);
+
+    fireEvent.click(screen.getByRole("button", { name: /Switch interface language to English/i }));
+    expect(onToggleLanguage).toHaveBeenCalledTimes(1);
   });
 });

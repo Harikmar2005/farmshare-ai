@@ -8,10 +8,16 @@ const DB_PATH = process.env.FARMSHARE_DB_PATH
 export const db = new Database(DB_PATH);
 db.pragma("journal_mode = WAL");
 db.pragma("foreign_keys = ON");
-db.function("haversine_km", { deterministic: true }, (lat1: number, lon1: number, lat2: number, lon2: number) =>
-  haversineKm(Number(lat1), Number(lon1), Number(lat2), Number(lon2))
+db.function(
+  "haversine_km",
+  { deterministic: true },
+  (lat1: number, lon1: number, lat2: number, lon2: number) =>
+    haversineKm(Number(lat1), Number(lon1), Number(lat2), Number(lon2))
 );
 
+/**
+ * Initializes all SQLite tables, indexes, and idempotent column migrations for FarmShare AI.
+ */
 export function initSchema(): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -24,6 +30,7 @@ export function initSchema(): void {
       language_pref TEXT NOT NULL DEFAULT 'en',
       is_demo INTEGER NOT NULL DEFAULT 0,
       is_active INTEGER NOT NULL DEFAULT 1,
+      token_version INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -157,23 +164,56 @@ export function initSchema(): void {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS rate_limits (
+      key TEXT PRIMARY KEY,
+      count INTEGER NOT NULL,
+      reset_at INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS login_lockouts (
+      email TEXT PRIMARY KEY,
+      failed_count INTEGER NOT NULL,
+      window_start INTEGER NOT NULL,
+      locked_until INTEGER NOT NULL DEFAULT 0
+    );
+
     CREATE INDEX IF NOT EXISTS idx_equipment_category ON equipment(category_id);
     CREATE INDEX IF NOT EXISTS idx_equipment_district ON equipment(district);
     CREATE INDEX IF NOT EXISTS idx_equipment_status_cat ON equipment(status, category_id);
     CREATE INDEX IF NOT EXISTS idx_equipment_status_dist_cat ON equipment(status, district, category_id);
+    CREATE INDEX IF NOT EXISTS idx_equipment_status_geo ON equipment(status, latitude, longitude);
+    CREATE INDEX IF NOT EXISTS idx_equipment_status_price ON equipment(status, price_per_hour);
     CREATE INDEX IF NOT EXISTS idx_equipment_owner ON equipment(owner_id);
     CREATE INDEX IF NOT EXISTS idx_avail_equip_date ON equipment_availability(equipment_id, blocked_date);
     CREATE INDEX IF NOT EXISTS idx_bookings_equip_date_status ON bookings(equipment_id, booking_date, status);
     CREATE INDEX IF NOT EXISTS idx_bookings_status_date ON bookings(status, booking_date);
     CREATE INDEX IF NOT EXISTS idx_bookings_farmer ON bookings(farmer_id);
+    CREATE INDEX IF NOT EXISTS idx_bookings_farmer_created ON bookings(farmer_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_bookings_owner ON bookings(owner_id);
+    CREATE INDEX IF NOT EXISTS idx_bookings_owner_created ON bookings(owner_id, created_at DESC);
     CREATE INDEX IF NOT EXISTS idx_users_role_active ON users(role, is_active);
     CREATE INDEX IF NOT EXISTS idx_reviews_equipment ON reviews(equipment_id);
     CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id);
     CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(user_id, is_read);
+    CREATE INDEX IF NOT EXISTS idx_rate_limits_reset ON rate_limits(reset_at);
   `);
+
+  const userCols = db.prepare("PRAGMA table_info(users)").all() as Array<{ name: string }>;
+  if (!userCols.some((c) => c.name === "token_version")) {
+    db.exec("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1");
+  }
 }
 
+/**
+ * Runs SQLite PRAGMA optimize so query planner statistics stay current across startup and tests.
+ */
+export function optimizeDatabase(): void {
+  db.pragma("optimize");
+}
+
+/**
+ * Computes great-circle distance in kilometers between two WGS84 coordinate pairs using the Haversine formula.
+ */
 export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const R = 6371;
   const dLat = ((lat2 - lat1) * Math.PI) / 180;

@@ -1,7 +1,12 @@
+/** Props for a summary metric KPI card in owner and admin dashboards. */
 export interface StatCardProps {
+  /** Short descriptive metric label. */
   label: string;
+  /** Formatted numeric or currency value displayed prominently. */
   value: string | number;
+  /** Optional Tailwind text color class for the value figure. */
   valueClassName?: string;
+  /** Optional extra layout classes applied to the card wrapper. */
   className?: string;
 }
 

@@ -2,6 +2,8 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { FarmVoiceAssistant } from "../../src/components/FarmVoiceAssistant.tsx";
+import { expectNoAxeViolations } from "./axeHelper.ts";
+import { jsonResponse } from "./fetchHelper.ts";
 
 afterEach(() => {
   cleanup();
@@ -10,9 +12,8 @@ afterEach(() => {
 
 describe("FarmVoiceAssistant Tamil and English interaction", () => {
   it("submits Tamil sample query and renders assistant reply and booking steps", async () => {
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({
+    vi.spyOn(globalThis, "fetch").mockReturnValue(
+      jsonResponse({
         ai_mode: "fallback",
         language: "ta",
         detected_district: "Thanjavur",
@@ -33,15 +34,17 @@ describe("FarmVoiceAssistant Tamil and English interaction", () => {
             distance_km: 19.6,
             price_per_hour: 1850,
             price_per_day: 12500,
-            image_url: "/src/assets/images/equip_combine_harvester_1796303239072.jpg",
+            image_url: "/src/assets/images/equip_combine_harvester_1796303239072.webp",
             is_available: true,
           },
         ],
-      }),
-    } as Response);
+      })
+    );
 
     const onSelectEquipment = vi.fn();
-    render(<FarmVoiceAssistant defaultDistrict="Thanjavur" onSelectEquipment={onSelectEquipment} />);
+    const { container } = render(
+      <FarmVoiceAssistant defaultDistrict="Thanjavur" onSelectEquipment={onSelectEquipment} />
+    );
 
     fireEvent.click(screen.getByText("எனக்கு நெல் அறுவடைக்கு இயந்திரம் வேண்டும்"));
 
@@ -51,6 +54,7 @@ describe("FarmVoiceAssistant Tamil and English interaction", () => {
       ).toBeInTheDocument()
     );
     expect(screen.getByText("Kubota DC-70G Track Combine Harvester")).toBeInTheDocument();
+    await expectNoAxeViolations(container);
 
     fireEvent.click(screen.getByRole("button", { name: /முன்பதிவு/ }));
     expect(onSelectEquipment).toHaveBeenCalledWith(19);
@@ -85,17 +89,16 @@ describe("FarmVoiceAssistant Tamil and English interaction", () => {
       }
     };
 
-    vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({
+    vi.spyOn(globalThis, "fetch").mockReturnValue(
+      jsonResponse({
         ai_mode: "fallback",
         language: "en",
         detected_district: "Coimbatore",
         reply: "Found 4 verified agricultural machines near Coimbatore.",
         booking_steps: ["Pick machine", "Select date", "Book"],
         equipment: [],
-      }),
-    } as Response);
+      })
+    );
 
     render(<FarmVoiceAssistant defaultDistrict="Coimbatore" onSelectEquipment={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "English" }));

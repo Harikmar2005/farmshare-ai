@@ -3,6 +3,8 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { OwnerDashboard } from "../../src/components/dashboard/OwnerDashboard.tsx";
 import type { UserAccount } from "../../src/types.ts";
+import { expectNoAxeViolations } from "./axeHelper.ts";
+import { jsonResponse, requestUrl } from "./fetchHelper.ts";
 
 vi.mock("recharts", () => ({
   ResponsiveContainer: ({ children }: { children: React.ReactNode }) => (
@@ -35,65 +37,66 @@ const demoOwner: UserAccount = {
 
 describe("OwnerDashboard component", () => {
   it("renders KPIs, booking decisions, and publishes new equipment listing", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = String(input);
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = requestUrl(input);
       if (url.includes("/api/owner/overview")) {
-        return {
-          ok: true,
-          json: async () => ({
-            stats: {
-              total_equipment: 4,
-              active_listings: 3,
-              pending_requests: 1,
-              confirmed_bookings: 2,
-              total_earnings: 18500,
+        return jsonResponse({
+          stats: {
+            total_equipment: 4,
+            active_listings: 3,
+            pending_requests: 1,
+            confirmed_bookings: 2,
+            total_earnings: 18500,
+          },
+          listings: [
+            {
+              id: 11,
+              name: "Mahindra 575 Tractor",
+              category_name: "Land Preparation",
+              district: "Thanjavur",
+              price_per_hour: 650,
+              price_per_day: 3900,
+              is_available: 1,
             },
-            listings: [
-              {
-                id: 11,
-                name: "Mahindra 575 Tractor",
-                category_name: "Land Preparation",
-                district: "Thanjavur",
-                price_per_hour: 650,
-                price_per_day: 3900,
-                is_available: 1,
-              },
-            ],
-            bookings: [
-              {
-                id: 50,
-                equipment_name: "Mahindra 575 Tractor",
-                farmer_name: "Muthukumar Selvam",
-                booking_date: "2028-05-05",
-                duration_type: "days",
-                duration_value: 1,
-                total_price: 3900,
-                status: "Pending",
-              },
-            ],
-            monthly_series: [{ month: "Jan", rentals: 4, revenue: 18500 }],
-          }),
-        } as Response;
+          ],
+          bookings: [
+            {
+              id: 50,
+              equipment_name: "Mahindra 575 Tractor",
+              farmer_name: "Muthukumar Selvam",
+              booking_date: "2028-05-05",
+              duration_type: "days",
+              duration_value: 1,
+              total_price: 3900,
+              status: "Pending",
+            },
+          ],
+          monthly_series: [{ month: "Jan", rentals: 4, revenue: 18500 }],
+        });
       }
       if (url.includes("/api/categories")) {
-        return {
-          ok: true,
-          json: async () => ({
-            categories: [{ id: 1, name: "Land Preparation", slug: "land-preparation" }],
-          }),
-        } as Response;
+        return jsonResponse({
+          categories: [{ id: 1, name: "Land Preparation", slug: "land-preparation" }],
+        });
       }
       if (url === "/api/equipment" && init?.method === "POST") {
-        return { ok: true, json: async () => ({ id: 99 }) } as Response;
+        return jsonResponse({ id: 99 });
       }
-      return { ok: true, json: async () => ({ ok: true }) } as Response;
+      return jsonResponse({ ok: true });
     });
 
-    render(<OwnerDashboard user={demoOwner} refreshSignal={0} />);
+    const { container } = render(<OwnerDashboard user={demoOwner} refreshSignal={0} />);
 
     expect(await screen.findByText("Kaveri Delta Agro Rentals")).toBeInTheDocument();
     expect(screen.getByText("₹18,500")).toBeInTheDocument();
     expect(screen.getByText("Your Machinery Fleet (1)")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /View data table/i }));
+    expect(
+      screen.getByRole("table", { name: /Monthly rental counts and revenue/i })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("cell", { name: "Jan" })).toBeInTheDocument();
+    await expectNoAxeViolations(container);
 
     // Accept pending booking
     fireEvent.click(screen.getByRole("button", { name: /Accept booking request/i }));

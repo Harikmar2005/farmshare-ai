@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { z } from "zod";
 import { recommendEquipment, getActivityPlan, processFarmVoiceQuery } from "../ai.ts";
 import { asyncHandler, validateBody } from "../middleware/errorHandler.ts";
 import { createRateLimiter } from "../middleware/security.ts";
@@ -10,6 +11,9 @@ const aiRateLimiter = createRateLimiter({
   keyPrefix: "ai",
 });
 
+/**
+ * Creates the Express router for Gemini AI equipment matching, activity planning, and Farm Voice AI.
+ */
 export function createAiRouter(): Router {
   const router = Router();
 
@@ -19,16 +23,15 @@ export function createAiRouter(): Router {
     "/match",
     validateBody(aiMatchSchema),
     asyncHandler(async (req, res) => {
-      const { cropType, activity, requiredEquipment, farmSizeAcres, district, requiredDate, budget } =
-        req.body;
+      const body = req.body as z.infer<typeof aiMatchSchema>;
       const result = await recommendEquipment({
-        cropType,
-        activity,
-        requiredEquipment,
-        farmSizeAcres,
-        district,
-        requiredDate,
-        budget,
+        cropType: body.cropType,
+        activity: body.activity,
+        requiredEquipment: body.requiredEquipment,
+        farmSizeAcres: body.farmSizeAcres,
+        district: body.district,
+        requiredDate: body.requiredDate,
+        budget: body.budget,
       });
       res.json(result);
     })
@@ -38,12 +41,12 @@ export function createAiRouter(): Router {
     "/activity-plan",
     validateBody(aiActivityPlanSchema),
     asyncHandler(async (req, res) => {
-      const { cropType, activity, farmSizeAcres, district } = req.body;
+      const body = req.body as z.infer<typeof aiActivityPlanSchema>;
       const result = await getActivityPlan({
-        cropType,
-        activity,
-        farmSizeAcres,
-        district,
+        cropType: body.cropType,
+        activity: body.activity,
+        farmSizeAcres: body.farmSizeAcres,
+        district: body.district,
       });
       res.json(result);
     })
@@ -53,11 +56,11 @@ export function createAiRouter(): Router {
     "/voice",
     validateBody(aiVoiceSchema),
     asyncHandler(async (req, res) => {
-      const { query, language, district } = req.body;
+      const body = req.body as z.infer<typeof aiVoiceSchema>;
       const result = await processFarmVoiceQuery({
-        query,
-        language,
-        district,
+        query: body.query,
+        language: body.language,
+        district: body.district,
       });
       res.json(result);
     })

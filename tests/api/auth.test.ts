@@ -1,7 +1,26 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import request from "supertest";
-import { getTestApp, getDemoUserId, db } from "./testApp.ts";
+import { bodyAs, getTestApp, getDemoUserId, db } from "./testApp.ts";
 import { getJwtSecret, verifyToken } from "../../server/auth.ts";
+
+interface AuthBody {
+  token: string;
+  code?: string;
+  user: {
+    id: number;
+    role: string;
+    profile: {
+      district?: string;
+      verification_status?: string;
+      farm_size_acres?: number;
+    };
+  };
+}
+
+interface ErrorBody {
+  code?: string;
+  error?: string;
+}
 
 describe("Authentication, Registration, and JWT Security", () => {
   const app = getTestApp();
@@ -14,37 +33,43 @@ describe("Authentication, Registration, and JWT Security", () => {
   });
 
   it("enforces strong password rules on registration", async () => {
-    const weakRes = await request(app).post("/api/auth/register").send({
-      full_name: "Test Farmer",
-      email: `weak.${suffix}@farmshare.in`,
-      phone: "+91 98400 10001",
-      password: "short",
-      role: "farmer",
-      district: "Thanjavur",
-    });
+    const weakRes = await request(app)
+      .post("/api/auth/register")
+      .send({
+        full_name: "Test Farmer",
+        email: `weak.${suffix}@farmshare.in`,
+        phone: "+91 98400 10001",
+        password: "short",
+        role: "farmer",
+        district: "Thanjavur",
+      });
     expect(weakRes.status).toBe(400);
-    expect(weakRes.body.code).toBe("VALIDATION_ERROR");
+    expect(bodyAs<ErrorBody>(weakRes).code).toBe("VALIDATION_ERROR");
 
-    const lettersOnlyRes = await request(app).post("/api/auth/register").send({
-      full_name: "Test Farmer",
-      email: `letters.${suffix}@farmshare.in`,
-      phone: "+91 98400 10001",
-      password: "onlyletters",
-      role: "farmer",
-      district: "Thanjavur",
-    });
+    const lettersOnlyRes = await request(app)
+      .post("/api/auth/register")
+      .send({
+        full_name: "Test Farmer",
+        email: `letters.${suffix}@farmshare.in`,
+        phone: "+91 98400 10001",
+        password: "onlyletters",
+        role: "farmer",
+        district: "Thanjavur",
+      });
     expect(lettersOnlyRes.status).toBe(400);
   });
 
   it("blocks self-registration as admin", async () => {
-    const res = await request(app).post("/api/auth/register").send({
-      full_name: "Rogue Admin",
-      email: `admin.reg.${suffix}@farmshare.in`,
-      phone: "+91 98400 99999",
-      password: "StrongPass99",
-      role: "admin",
-      district: "Chennai",
-    });
+    const res = await request(app)
+      .post("/api/auth/register")
+      .send({
+        full_name: "Rogue Admin",
+        email: `admin.reg.${suffix}@farmshare.in`,
+        phone: "+91 98400 99999",
+        password: "StrongPass99",
+        role: "admin",
+        district: "Chennai",
+      });
     expect(res.status).toBe(400);
   });
 
@@ -61,10 +86,11 @@ describe("Authentication, Registration, and JWT Security", () => {
       primary_crops: "Paddy, Black Gram",
     });
 
+    const regBody = bodyAs<AuthBody>(res);
     expect(res.status).toBe(201);
-    expect(res.body.token).toBeTruthy();
-    expect(res.body.user.role).toBe("farmer");
-    expect(res.body.user.profile.district).toBe("Thanjavur");
+    expect(regBody.token).toBeTruthy();
+    expect(regBody.user.role).toBe("farmer");
+    expect(regBody.user.profile.district).toBe("Thanjavur");
 
     const dup = await request(app).post("/api/auth/register").send({
       full_name: "Selvaraj Duplicate",
@@ -75,7 +101,7 @@ describe("Authentication, Registration, and JWT Security", () => {
       district: "Thanjavur",
     });
     expect(dup.status).toBe(409);
-    expect(dup.body.code).toBe("EMAIL_EXISTS");
+    expect(bodyAs<ErrorBody>(dup).code).toBe("EMAIL_EXISTS");
   });
 
   it("registers a new owner with pending verification record", async () => {
@@ -88,9 +114,10 @@ describe("Authentication, Registration, and JWT Security", () => {
       district: "Madurai",
       business_name: "Vaigai Rentals",
     });
+    const ownerBody = bodyAs<AuthBody>(res);
     expect(res.status).toBe(201);
-    expect(res.body.user.role).toBe("owner");
-    expect(res.body.user.profile.verification_status).toBe("pending");
+    expect(ownerBody.user.role).toBe("owner");
+    expect(ownerBody.user.profile.verification_status).toBe("pending");
   });
 
   it("logs in with valid credentials and rejects wrong password", async () => {
@@ -99,48 +126,42 @@ describe("Authentication, Registration, and JWT Security", () => {
       password: "Harvest2025",
     });
     expect(okRes.status).toBe(200);
-    expect(okRes.body.token).toBeTruthy();
+    expect(bodyAs<AuthBody>(okRes).token).toBeTruthy();
 
     const badRes = await request(app).post("/api/auth/login").send({
       email: farmerEmail,
       password: "WrongPassword123",
     });
     expect(badRes.status).toBe(401);
-    expect(badRes.body.code).toBe("INVALID_CREDENTIALS");
+    expect(bodyAs<ErrorBody>(badRes).code).toBe("INVALID_CREDENTIALS");
   });
 
   it("supports demo-login only for non-admin demo accounts by default and supports profile updates", async () => {
     const listRes = await request(app).get("/api/auth/demo-accounts");
+    const listBody = bodyAs<{ accounts: Array<{ role: string }> }>(listRes);
     expect(listRes.status).toBe(200);
-    expect(listRes.body.accounts.length).toBeGreaterThanOrEqual(15);
-    expect(
-      listRes.body.accounts.some((a: { role: string }) => a.role === "admin")
-    ).toBe(false);
+    expect(listBody.accounts.length).toBeGreaterThanOrEqual(15);
+    expect(listBody.accounts.some((a) => a.role === "admin")).toBe(false);
 
     const farmerId = getDemoUserId("farmer");
-    const demoLoginRes = await request(app)
-      .post("/api/auth/demo-login")
-      .send({ userId: farmerId });
+    const demoLoginRes = await request(app).post("/api/auth/demo-login").send({ userId: farmerId });
     expect(demoLoginRes.status).toBe(200);
-    const token = demoLoginRes.body.token as string;
+    const token = bodyAs<AuthBody>(demoLoginRes).token;
 
-    const meRes = await request(app)
-      .get("/api/auth/me")
-      .set("Authorization", `Bearer ${token}`);
+    const meRes = await request(app).get("/api/auth/me").set("Authorization", `Bearer ${token}`);
     expect(meRes.status).toBe(200);
-    expect(meRes.body.user.id).toBe(farmerId);
+    expect(bodyAs<AuthBody>(meRes).user.id).toBe(farmerId);
 
     const updateRes = await request(app)
       .put("/api/auth/profile")
       .set("Authorization", `Bearer ${token}`)
       .send({ farm_size_acres: 5.5, primary_crops: "Paddy, Banana" });
     expect(updateRes.status).toBe(200);
-    expect(updateRes.body.user.profile.farm_size_acres).toBe(5.5);
+    expect(bodyAs<AuthBody>(updateRes).user.profile.farm_size_acres).toBe(5.5);
 
-    // Non-demo user cannot be logged in via /demo-login
-    const nonDemo = db
-      .prepare("SELECT id FROM users WHERE email = ?")
-      .get(farmerEmail) as { id: number };
+    const nonDemo = db.prepare("SELECT id FROM users WHERE email = ?").get(farmerEmail) as {
+      id: number;
+    };
     const blockedDemo = await request(app)
       .post("/api/auth/demo-login")
       .send({ userId: nonDemo.id });
@@ -155,22 +176,17 @@ describe("Authentication, Registration, and JWT Security", () => {
     const prevAdmin = process.env.ENABLE_DEMO_ADMIN;
 
     try {
-      // Admin demo login blocked by default
       delete process.env.ENABLE_DEMO_ADMIN;
       const blockedAdmin = await request(app)
         .post("/api/auth/demo-login")
         .send({ userId: adminId });
       expect(blockedAdmin.status).toBe(403);
-      expect(blockedAdmin.body.code).toBe("DEMO_ADMIN_DISABLED");
+      expect(bodyAs<ErrorBody>(blockedAdmin).code).toBe("DEMO_ADMIN_DISABLED");
 
-      // Admin demo login permitted only when explicitly enabled
       process.env.ENABLE_DEMO_ADMIN = "true";
-      const okAdmin = await request(app)
-        .post("/api/auth/demo-login")
-        .send({ userId: adminId });
+      const okAdmin = await request(app).post("/api/auth/demo-login").send({ userId: adminId });
       expect(okAdmin.status).toBe(200);
 
-      // In production without ENABLE_DEMO_LOGIN=true, demo routes return 404
       process.env.NODE_ENV = "production";
       process.env.JWT_SECRET = "farmshare-prod-secret-minimum-32-characters-long";
       delete process.env.ENABLE_DEMO_LOGIN;
@@ -178,9 +194,7 @@ describe("Authentication, Registration, and JWT Security", () => {
       const prodList = await request(app).get("/api/auth/demo-accounts");
       expect(prodList.status).toBe(404);
 
-      const prodLogin = await request(app)
-        .post("/api/auth/demo-login")
-        .send({ userId: farmerId });
+      const prodLogin = await request(app).post("/api/auth/demo-login").send({ userId: farmerId });
       expect(prodLogin.status).toBe(404);
     } finally {
       process.env.NODE_ENV = prevNodeEnv;
@@ -207,16 +221,16 @@ describe("Authentication, Registration, and JWT Security", () => {
         password: "WrongPassword99",
       });
       expect(blocked.status).toBe(429);
-      expect(blocked.body.code).toBe("RATE_LIMIT_EXCEEDED");
+      expect(bodyAs<ErrorBody>(blocked).code).toBe("RATE_LIMIT_EXCEEDED");
 
-      // Separate email still works within its own IP+email bucket
       const otherLogin = await request(app).post("/api/auth/login").send({
         email: farmerEmail,
         password: "Harvest2025",
       });
       expect(otherLogin.status).toBe(200);
+      const token = bodyAs<AuthBody>(otherLogin).token;
       const decoded = JSON.parse(
-        Buffer.from(otherLogin.body.token.split(".")[1], "base64url").toString("utf8")
+        Buffer.from(token.split(".")[1], "base64url").toString("utf8")
       ) as { iat: number; exp: number };
       expect(decoded.exp - decoded.iat).toBe(86400);
     } finally {
@@ -239,18 +253,17 @@ describe("Authentication, Registration, and JWT Security", () => {
       email: ownerEmail,
       password: "OwnerPass2025",
     });
-    const ownerToken = loginRes.body.token as string;
-    const ownerId = loginRes.body.user.id as number;
+    const loginBody = bodyAs<AuthBody>(loginRes);
+    const ownerToken = loginBody.token;
+    const ownerId = loginBody.user.id;
 
-    // Deactivate owner in DB and confirm JWT is rejected on /auth/me
     db.prepare("UPDATE users SET is_active = 0 WHERE id = ?").run(ownerId);
     const blockedMe = await request(app)
       .get("/api/auth/me")
       .set("Authorization", `Bearer ${ownerToken}`);
     expect(blockedMe.status).toBe(403);
-    expect(blockedMe.body.code).toBe("ACCOUNT_INACTIVE");
+    expect(bodyAs<ErrorBody>(blockedMe).code).toBe("ACCOUNT_INACTIVE");
 
-    // Re-activate for clean state
     db.prepare("UPDATE users SET is_active = 1 WHERE id = ?").run(ownerId);
   });
 
@@ -268,5 +281,121 @@ describe("Authentication, Registration, and JWT Security", () => {
       process.env.NODE_ENV = prevNodeEnv;
       process.env.JWT_SECRET = prevSecret;
     }
+  });
+
+  it("revokes all existing JWT tokens on logout-all, password change, and admin deactivation", async () => {
+    const revEmail = `revoke.${suffix}@farmshare.in`;
+    const regRes = await request(app).post("/api/auth/register").send({
+      full_name: "Token Revoke Tester",
+      email: revEmail,
+      phone: "+91 98400 77777",
+      password: "InitialPass2025",
+      role: "farmer",
+      district: "Thanjavur",
+    });
+    expect(regRes.status).toBe(201);
+    const regBody = bodyAs<AuthBody>(regRes);
+    const token1 = regBody.token;
+    const userId = regBody.user.id;
+
+    const logoutAllRes = await request(app)
+      .post("/api/auth/logout-all")
+      .set("Authorization", `Bearer ${token1}`);
+    expect(logoutAllRes.status).toBe(200);
+
+    const afterLogout = await request(app)
+      .get("/api/auth/me")
+      .set("Authorization", `Bearer ${token1}`);
+    expect(afterLogout.status).toBe(401);
+    expect(bodyAs<ErrorBody>(afterLogout).code).toBe("TOKEN_REVOKED");
+
+    const login2 = await request(app).post("/api/auth/login").send({
+      email: revEmail,
+      password: "InitialPass2025",
+    });
+    expect(login2.status).toBe(200);
+    const token2 = bodyAs<AuthBody>(login2).token;
+
+    const badChange = await request(app)
+      .post("/api/auth/change-password")
+      .set("Authorization", `Bearer ${token2}`)
+      .send({ current_password: "WrongPass123", new_password: "UpdatedPass2025" });
+    expect(badChange.status).toBe(401);
+
+    const okChange = await request(app)
+      .post("/api/auth/change-password")
+      .set("Authorization", `Bearer ${token2}`)
+      .send({ current_password: "InitialPass2025", new_password: "UpdatedPass2025" });
+    expect(okChange.status).toBe(200);
+
+    const afterChange = await request(app)
+      .get("/api/auth/me")
+      .set("Authorization", `Bearer ${token2}`);
+    expect(afterChange.status).toBe(401);
+    expect(bodyAs<ErrorBody>(afterChange).code).toBe("TOKEN_REVOKED");
+
+    const login3 = await request(app).post("/api/auth/login").send({
+      email: revEmail,
+      password: "UpdatedPass2025",
+    });
+    expect(login3.status).toBe(200);
+    const token3 = bodyAs<AuthBody>(login3).token;
+
+    const prevAdmin = process.env.ENABLE_DEMO_ADMIN;
+    process.env.ENABLE_DEMO_ADMIN = "true";
+    try {
+      const adminId = getDemoUserId("admin");
+      const adminLogin = await request(app).post("/api/auth/demo-login").send({ userId: adminId });
+      const adminToken = bodyAs<AuthBody>(adminLogin).token;
+
+      const deactRes = await request(app)
+        .patch(`/api/admin/users/${userId}/status`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ is_active: false });
+      expect(deactRes.status).toBe(200);
+
+      await request(app)
+        .patch(`/api/admin/users/${userId}/status`)
+        .set("Authorization", `Bearer ${adminToken}`)
+        .send({ is_active: true });
+
+      const staleAfterReactivate = await request(app)
+        .get("/api/auth/me")
+        .set("Authorization", `Bearer ${token3}`);
+      expect(staleAfterReactivate.status).toBe(401);
+      expect(bodyAs<ErrorBody>(staleAfterReactivate).code).toBe("TOKEN_REVOKED");
+    } finally {
+      process.env.ENABLE_DEMO_ADMIN = prevAdmin;
+    }
+  });
+
+  it("locks an email account for 15 minutes returning 429 after 10 failed logins", async () => {
+    const lockEmail = `lockout.${suffix}@farmshare.in`;
+    await request(app).post("/api/auth/register").send({
+      full_name: "Lockout Tester",
+      email: lockEmail,
+      phone: "+91 98400 88888",
+      password: "LockPassword2025",
+      role: "farmer",
+      district: "Thanjavur",
+    });
+
+    for (let i = 0; i < 10; i++) {
+      const attempt = await request(app).post("/api/auth/login").send({
+        email: lockEmail,
+        password: "WrongPassword99",
+      });
+      expect(attempt.status).toBe(401);
+    }
+
+    const lockedRes = await request(app).post("/api/auth/login").send({
+      email: lockEmail,
+      password: "LockPassword2025",
+    });
+    expect(lockedRes.status).toBe(429);
+    expect(bodyAs<ErrorBody>(lockedRes).code).toBe("ACCOUNT_LOCKED");
+    expect(lockedRes.headers["retry-after"]).toBeTruthy();
+
+    db.prepare("DELETE FROM login_lockouts WHERE email = ?").run(lockEmail);
   });
 });

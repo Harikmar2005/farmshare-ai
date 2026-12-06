@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { AuthModal } from "../../src/components/AuthModal.tsx";
 import { expectNoAxeViolations } from "./axeHelper.ts";
+import { jsonResponse } from "./fetchHelper.ts";
 
 afterEach(() => {
   cleanup();
@@ -11,9 +12,8 @@ afterEach(() => {
 
 describe("AuthModal accessibility and strong password validation", () => {
   it("renders accessible dialog, loads demo accounts, enforces strong registration password, and passes axe", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue({
-      ok: true,
-      json: async () => ({
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockReturnValue(
+      jsonResponse({
         accounts: [
           {
             id: 1,
@@ -25,8 +25,8 @@ describe("AuthModal accessibility and strong password validation", () => {
             primary_crops: "Paddy",
           },
         ],
-      }),
-    } as Response);
+      })
+    );
 
     const onClose = vi.fn();
     const { container } = render(

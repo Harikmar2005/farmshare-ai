@@ -38,10 +38,10 @@ describe("Gemini AI Integration, Schema Validation, and Fallback Resilience", ()
   });
 
   it("validates Gemini match JSON and filters out hallucinated equipment IDs", async () => {
-    mockGenerateContent.mockImplementationOnce(async ({ contents }: { contents: string }) => {
+    mockGenerateContent.mockImplementationOnce(({ contents }: { contents: string }) => {
       const match = contents.match(/"equipment_id":(\d+)/);
       const realId = match ? Number(match[1]) : 1;
-      return {
+      return Promise.resolve({
         text: JSON.stringify({
           summary: "Verified paddy machinery near Thanjavur with clear rates.",
           explanations: [
@@ -55,7 +55,7 @@ describe("Gemini AI Integration, Schema Validation, and Fallback Resilience", ()
             },
           ],
         }),
-      };
+      });
     });
 
     const result = await recommendEquipment({
@@ -121,5 +121,45 @@ describe("Gemini AI Integration, Schema Validation, and Fallback Resilience", ()
     });
     expect(voice.ai_mode).toBe("gemini");
     expect(voice.reply).toContain("தஞ்சாவூரில்");
+  });
+
+  it("falls back cleanly on timeout, empty Gemini response, and activity-plan/voice errors", async () => {
+    vi.useFakeTimers();
+    try {
+      mockGenerateContent.mockImplementationOnce(
+        () => new Promise(() => undefined) // never resolves -> triggers 10s withTimeout
+      );
+
+      const pendingMatch = recommendEquipment({
+        cropType: "Paddy",
+        activity: "Irrigation",
+        farmSizeAcres: 2,
+        district: "Thanjavur",
+      });
+      await vi.advanceTimersByTimeAsync(10_500);
+      const timedOutMatch = await pendingMatch;
+      expect(timedOutMatch.ai_mode).toBe("fallback");
+      expect(timedOutMatch.recommendations.length).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+
+    mockGenerateContent.mockResolvedValueOnce({ text: "" });
+    const emptyPlan = await getActivityPlan({
+      cropType: "Paddy",
+      activity: "Harvesting",
+      farmSizeAcres: 2,
+      district: "Madurai",
+    });
+    expect(emptyPlan.ai_mode).toBe("fallback");
+
+    mockGenerateContent.mockRejectedValueOnce(new Error("Voice upstream error"));
+    const errorVoice = await processFarmVoiceQuery({
+      query: "Need harvester in Madurai",
+      language: "en",
+      district: "Madurai",
+    });
+    expect(errorVoice.ai_mode).toBe("fallback");
+    expect(errorVoice.reply).toBeTruthy();
   });
 });

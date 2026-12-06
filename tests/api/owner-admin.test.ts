@@ -1,6 +1,14 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import request from "supertest";
-import { getTestApp, getDemoUserId, getDemoUserToken } from "./testApp.ts";
+import { bodyAs, getTestApp, getDemoUserId, getDemoUserToken } from "./testApp.ts";
+
+interface AdminOverviewBody {
+  stats: { total_farmers: number };
+  category_breakdown: unknown[];
+  verifications: Array<{ owner_user_id: number; status: string }>;
+  reports: Array<{ id: number; status: string }>;
+  equipment: Array<{ id: number }>;
+}
 
 describe("Owner Overview, Admin Governance, and Notifications", () => {
   const app = getTestApp();
@@ -13,20 +21,25 @@ describe("Owner Overview, Admin Governance, and Notifications", () => {
     adminId = getDemoUserId("admin", 0);
     adminToken = getDemoUserToken("admin", 0);
     const [fRes, oRes] = await Promise.all([
-      request(app).post("/api/auth/demo-login").send({ userId: getDemoUserId("farmer", 0) }),
-      request(app).post("/api/auth/demo-login").send({ userId: getDemoUserId("owner", 0) }),
+      request(app)
+        .post("/api/auth/demo-login")
+        .send({ userId: getDemoUserId("farmer", 0) }),
+      request(app)
+        .post("/api/auth/demo-login")
+        .send({ userId: getDemoUserId("owner", 0) }),
     ]);
-    farmerToken = fRes.body.token;
-    ownerToken = oRes.body.token;
+    farmerToken = bodyAs<{ token: string }>(fRes).token;
+    ownerToken = bodyAs<{ token: string }>(oRes).token;
   });
 
   it("returns owner KPI stats and monthly revenue series", async () => {
     const res = await request(app)
       .get("/api/owner/overview")
       .set("Authorization", `Bearer ${ownerToken}`);
+    const body = bodyAs<{ stats: { total_equipment: number }; monthly_series: unknown[] }>(res);
     expect(res.status).toBe(200);
-    expect(res.body.stats.total_equipment).toBeGreaterThan(0);
-    expect(res.body.monthly_series).toHaveLength(6);
+    expect(body.stats.total_equipment).toBeGreaterThan(0);
+    expect(body.monthly_series).toHaveLength(6);
 
     const farmerDenied = await request(app)
       .get("/api/owner/overview")
@@ -51,27 +64,22 @@ describe("Owner Overview, Admin Governance, and Notifications", () => {
     const overview = await request(app)
       .get("/api/admin/overview")
       .set("Authorization", `Bearer ${adminToken}`);
+    const overviewBody = bodyAs<AdminOverviewBody>(overview);
     expect(overview.status).toBe(200);
-    expect(overview.body.stats.total_farmers).toBeGreaterThanOrEqual(10);
-    expect(overview.body.category_breakdown).toHaveLength(8);
+    expect(overviewBody.stats.total_farmers).toBeGreaterThanOrEqual(10);
+    expect(overviewBody.category_breakdown).toHaveLength(8);
 
-    // Approve pending verification (5th seeded owner)
-    const pendingOwner = overview.body.verifications.find(
-      (v: { status: string }) => v.status === "pending"
-    );
+    const pendingOwner = overviewBody.verifications.find((v) => v.status === "pending");
     expect(pendingOwner).toBeDefined();
 
     const verifyRes = await request(app)
-      .patch(`/api/admin/verifications/${pendingOwner.owner_user_id}`)
+      .patch(`/api/admin/verifications/${pendingOwner!.owner_user_id}`)
       .set("Authorization", `Bearer ${adminToken}`)
       .send({ decision: "approved" });
     expect(verifyRes.status).toBe(200);
-    expect(verifyRes.body.verification_status).toBe("verified");
+    expect(bodyAs<{ verification_status: string }>(verifyRes).verification_status).toBe("verified");
 
-    // Resolve open report without flagging, and verify missing report returns 404
-    const openReport = overview.body.reports.find(
-      (r: { status: string }) => r.status === "open"
-    );
+    const openReport = overviewBody.reports.find((r) => r.status === "open");
     if (openReport) {
       const repRes = await request(app)
         .patch(`/api/admin/reports/${openReport.id}`)
@@ -86,16 +94,14 @@ describe("Owner Overview, Admin Governance, and Notifications", () => {
       .send({ status: "resolved" });
     expect(missingReport.status).toBe(404);
 
-    // Admin cannot deactivate own account
     const selfDeact = await request(app)
       .patch(`/api/admin/users/${adminId}/status`)
       .set("Authorization", `Bearer ${adminToken}`)
       .send({ is_active: false });
     expect(selfDeact.status).toBe(400);
-    expect(selfDeact.body.code).toBe("SELF_DEACTIVATION_BLOCKED");
+    expect(bodyAs<{ code: string }>(selfDeact).code).toBe("SELF_DEACTIVATION_BLOCKED");
 
-    // Equipment moderation pause & reactivate
-    const eqId = overview.body.equipment[0].id;
+    const eqId = overviewBody.equipment[0].id;
     const pauseRes = await request(app)
       .patch(`/api/admin/equipment/${eqId}/status`)
       .set("Authorization", `Bearer ${adminToken}`)
@@ -113,7 +119,7 @@ describe("Owner Overview, Admin Governance, and Notifications", () => {
       .get("/api/notifications")
       .set("Authorization", `Bearer ${ownerToken}`);
     expect(getRes.status).toBe(200);
-    expect(Array.isArray(getRes.body.notifications)).toBe(true);
+    expect(Array.isArray(bodyAs<{ notifications: unknown[] }>(getRes).notifications)).toBe(true);
 
     const readRes = await request(app)
       .patch("/api/notifications/read")

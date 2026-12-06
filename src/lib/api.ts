@@ -26,7 +26,11 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
     if (authToken) {
       headers.set("Authorization", `Bearer ${authToken}`);
     }
-    if (!(fetchOptions.body instanceof FormData) && !headers.has("Content-Type") && fetchOptions.body) {
+    if (
+      !(fetchOptions.body instanceof FormData) &&
+      !headers.has("Content-Type") &&
+      fetchOptions.body
+    ) {
       headers.set("Content-Type", "application/json");
     }
 
@@ -35,7 +39,7 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
       headers,
     });
 
-    const data = await res.json().catch(() => ({}));
+    const data: unknown = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
     }

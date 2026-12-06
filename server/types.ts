@@ -13,6 +13,7 @@ export interface UserRow {
   language_pref: string;
   is_demo: number;
   is_active: number;
+  token_version: number;
   created_at: string;
 }
 

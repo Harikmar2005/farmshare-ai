@@ -1,6 +1,14 @@
 import { describe, it, expect, beforeAll } from "vitest";
 import request from "supertest";
-import { getTestApp, getDemoUserId, getDemoUserToken } from "./testApp.ts";
+import { bodyAs, getTestApp, getDemoUserId, getDemoUserToken } from "./testApp.ts";
+
+interface EquipmentRow {
+  id: number;
+  name: string;
+  district: string;
+  price_per_hour: number;
+  distance_km: number;
+}
 
 describe("Equipment Catalog, Filtering, Pagination, and Owner CRUD", () => {
   const app = getTestApp();
@@ -11,49 +19,57 @@ describe("Equipment Catalog, Filtering, Pagination, and Owner CRUD", () => {
 
   beforeAll(async () => {
     const [o1, o2, f1] = await Promise.all([
-      request(app).post("/api/auth/demo-login").send({ userId: getDemoUserId("owner", 0) }),
-      request(app).post("/api/auth/demo-login").send({ userId: getDemoUserId("owner", 1) }),
-      request(app).post("/api/auth/demo-login").send({ userId: getDemoUserId("farmer", 0) }),
+      request(app)
+        .post("/api/auth/demo-login")
+        .send({ userId: getDemoUserId("owner", 0) }),
+      request(app)
+        .post("/api/auth/demo-login")
+        .send({ userId: getDemoUserId("owner", 1) }),
+      request(app)
+        .post("/api/auth/demo-login")
+        .send({ userId: getDemoUserId("farmer", 0) }),
     ]);
-    owner1Token = o1.body.token;
-    owner2Token = o2.body.token;
-    farmerToken = f1.body.token;
+    owner1Token = bodyAs<{ token: string }>(o1).token;
+    owner2Token = bodyAs<{ token: string }>(o2).token;
+    farmerToken = bodyAs<{ token: string }>(f1).token;
   });
 
   it("lists all 8 agricultural categories and supports pagination + filters", async () => {
     const catRes = await request(app).get("/api/categories");
     expect(catRes.status).toBe(200);
-    expect(catRes.body.categories).toHaveLength(8);
+    expect(bodyAs<{ categories: unknown[] }>(catRes).categories).toHaveLength(8);
 
     const page1 = await request(app).get("/api/equipment?page=1&limit=10");
+    const page1Body = bodyAs<{
+      equipment: EquipmentRow[];
+      pagination: { total: number; totalPages: number };
+    }>(page1);
     expect(page1.status).toBe(200);
-    expect(page1.body.equipment).toHaveLength(10);
-    expect(page1.body.pagination.total).toBeGreaterThanOrEqual(28);
-    expect(page1.body.pagination.totalPages).toBeGreaterThanOrEqual(3);
+    expect(page1Body.equipment).toHaveLength(10);
+    expect(page1Body.pagination.total).toBeGreaterThanOrEqual(28);
+    expect(page1Body.pagination.totalPages).toBeGreaterThanOrEqual(3);
 
     const harvesters = await request(app).get("/api/equipment?category=harvesting&sort=price_asc");
+    const harvItems = bodyAs<{ equipment: EquipmentRow[] }>(harvesters).equipment;
     expect(harvesters.status).toBe(200);
-    expect(harvesters.body.equipment.length).toBeGreaterThanOrEqual(3);
-    for (let i = 1; i < harvesters.body.equipment.length; i++) {
-      expect(harvesters.body.equipment[i].price_per_hour).toBeGreaterThanOrEqual(
-        harvesters.body.equipment[i - 1].price_per_hour
-      );
+    expect(harvItems.length).toBeGreaterThanOrEqual(3);
+    for (let i = 1; i < harvItems.length; i++) {
+      expect(harvItems[i].price_per_hour).toBeGreaterThanOrEqual(harvItems[i - 1].price_per_hour);
     }
 
     const searchRes = await request(app).get("/api/equipment?search=solar&district=Coimbatore");
+    const searchItems = bodyAs<{ equipment: EquipmentRow[] }>(searchRes).equipment;
     expect(searchRes.status).toBe(200);
-    expect(searchRes.body.equipment.some((e: { name: string }) => e.name.includes("Solar"))).toBe(true);
+    expect(searchItems.some((e) => e.name.includes("Solar"))).toBe(true);
 
-    // Verify SQL-level Haversine distance ordering across pagination
     const nearCoimbatore = await request(app).get(
       "/api/equipment?nearDistrict=Coimbatore&sort=distance&page=1&limit=10"
     );
+    const nearItems = bodyAs<{ equipment: EquipmentRow[] }>(nearCoimbatore).equipment;
     expect(nearCoimbatore.status).toBe(200);
-    expect(nearCoimbatore.body.equipment[0].district).toBe("Coimbatore");
-    for (let i = 1; i < nearCoimbatore.body.equipment.length; i++) {
-      expect(nearCoimbatore.body.equipment[i].distance_km).toBeGreaterThanOrEqual(
-        nearCoimbatore.body.equipment[i - 1].distance_km
-      );
+    expect(nearItems[0].district).toBe("Coimbatore");
+    for (let i = 1; i < nearItems.length; i++) {
+      expect(nearItems[i].distance_km).toBeGreaterThanOrEqual(nearItems[i - 1].distance_km);
     }
   });
 
@@ -65,10 +81,15 @@ describe("Equipment Catalog, Filtering, Pagination, and Owner CRUD", () => {
     expect(missing.status).toBe(404);
 
     const detail = await request(app).get("/api/equipment/1");
+    const detailBody = bodyAs<{
+      equipment: { id: number };
+      blocked_dates: unknown[];
+      booked_dates: unknown[];
+    }>(detail);
     expect(detail.status).toBe(200);
-    expect(detail.body.equipment.id).toBe(1);
-    expect(Array.isArray(detail.body.blocked_dates)).toBe(true);
-    expect(Array.isArray(detail.body.booked_dates)).toBe(true);
+    expect(detailBody.equipment.id).toBe(1);
+    expect(Array.isArray(detailBody.blocked_dates)).toBe(true);
+    expect(Array.isArray(detailBody.booked_dates)).toBe(true);
   });
 
   it("blocks farmers from creating listings and enforces owner CRUD + cross-owner isolation", async () => {
@@ -101,9 +122,8 @@ describe("Equipment Catalog, Filtering, Pagination, and Owner CRUD", () => {
         suitable_crops: ["Paddy", "Banana"],
       });
     expect(createRes.status).toBe(201);
-    createdEquipId = createRes.body.id;
+    createdEquipId = bodyAs<{ id: number }>(createRes).id;
 
-    // Cross-owner edit & delete must return 403
     const crossEdit = await request(app)
       .put(`/api/equipment/${createdEquipId}`)
       .set("Authorization", `Bearer ${owner2Token}`)
@@ -115,7 +135,6 @@ describe("Equipment Catalog, Filtering, Pagination, and Owner CRUD", () => {
       .set("Authorization", `Bearer ${owner2Token}`);
     expect(crossDelete.status).toBe(403);
 
-    // Owner1 can update and block/unblock availability dates
     const ownEdit = await request(app)
       .put(`/api/equipment/${createdEquipId}`)
       .set("Authorization", `Bearer ${owner1Token}`)
@@ -140,7 +159,6 @@ describe("Equipment Catalog, Filtering, Pagination, and Owner CRUD", () => {
       .send({ blocked_date: "2027-02-15", unblock: true });
     expect(unblockRes.status).toBe(200);
 
-    // Paused equipment is hidden from farmers/public on GET /:id but visible to its owner
     const adminToken = getDemoUserToken("admin", 0);
     await request(app)
       .patch(`/api/admin/equipment/${createdEquipId}/status`)

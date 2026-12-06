@@ -35,18 +35,25 @@ export function getDemoUserId(role: "farmer" | "owner" | "admin", offset = 0): n
 
 export function getDemoUserToken(role: "farmer" | "owner" | "admin", offset = 0): string {
   const rows = db
-    .prepare("SELECT id, email, role, full_name FROM users WHERE is_demo = 1 AND role = ? ORDER BY id ASC")
+    .prepare(
+      "SELECT id, email, role, full_name, token_version FROM users WHERE is_demo = 1 AND role = ? ORDER BY id ASC"
+    )
     .all(role) as Array<{
     id: number;
     email: string;
     role: "farmer" | "owner" | "admin";
     full_name: string;
+    token_version: number;
   }>;
   const target = rows[offset];
   if (!target) {
     throw new Error(`No demo user found for role ${role} at offset ${offset}`);
   }
   return signToken(target);
+}
+
+export function bodyAs<T = Record<string, unknown>>(res: { body: unknown }): T {
+  return res.body as T;
 }
 
 export { db };

@@ -1,0 +1,11 @@
+dist
+coverage
+node_modules
+playwright-report
+test-results
+uploads
+*.db
+*.db-wal
+*.db-shm
+package-lock.json
+public/assets

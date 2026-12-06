@@ -1,11 +1,16 @@
+import AxeBuilder from "@axe-core/playwright";
 import { test, expect } from "@playwright/test";
 
 test.describe("FarmShare AI End-to-End Workflows", () => {
-  test("Marketplace discovery, category filtering, pagination, and Low-Data mode", async ({ page }) => {
+  test("Marketplace discovery, category filtering, pagination, and Low-Data mode", async ({
+    page,
+  }) => {
     await page.goto("/");
 
     await expect(
-      page.getByRole("heading", { name: /Community agricultural machinery sharing across Tamil Nadu/i })
+      page.getByRole("heading", {
+        name: /Community agricultural machinery sharing across Tamil Nadu/i,
+      })
     ).toBeVisible();
 
     // All 8 categories + All Categories chip visible
@@ -28,7 +33,9 @@ test.describe("FarmShare AI End-to-End Workflows", () => {
     await expect(page.getByText(/Low-Bandwidth Rural Mode Active/i)).toBeVisible();
   });
 
-  test("Demo Farmer sign-in, equipment inspection, booking creation, and cancellation", async ({ page }) => {
+  test("Demo Farmer sign-in, equipment inspection, booking creation, and cancellation", async ({
+    page,
+  }) => {
     await page.goto("/");
 
     await page.getByRole("button", { name: "Sign In" }).click();
@@ -42,7 +49,10 @@ test.describe("FarmShare AI End-to-End Workflows", () => {
     await page.getByRole("button", { name: "Marketplace", exact: true }).click();
     await page.getByLabel("District:").selectOption("All");
     await page.getByRole("button", { name: /Small Farming Tools/i }).click();
-    await page.getByRole("button", { name: /Inspect & Book/i }).first().click();
+    await page
+      .getByRole("button", { name: /Inspect & Book/i })
+      .first()
+      .click();
 
     await expect(page.getByRole("dialog")).toBeVisible();
     // Pick a far-future date so it never collides with seeded dates
@@ -62,6 +72,45 @@ test.describe("FarmShare AI End-to-End Workflows", () => {
       .getByRole("button", { name: "Cancel" })
       .click();
     await expect(page.getByText(/2027-08-22.*Cancelled/)).toBeVisible();
+  });
+
+  test("Full Farmer booking -> Owner Accept -> Owner Complete lifecycle", async ({ page }) => {
+    await page.goto("/");
+
+    // 1. Farmer creates booking for Kaveri Delta Agro Rentals (owner in Thanjavur)
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: /Muthukumar Selvam/i }).click();
+    await expect(page.getByRole("heading", { name: /Vanakkam, Muthukumar Selvam/i })).toBeVisible();
+
+    await page.getByRole("button", { name: "Marketplace", exact: true }).click();
+    await page.getByLabel("District:").selectOption("Thanjavur");
+    await page.getByLabel("Search agricultural machinery").fill("Swaraj 744");
+    await expect(page.getByText(/Swaraj 744 XT 50HP Tractor/i)).toBeVisible();
+    await page
+      .getByRole("button", { name: /Inspect & Book/i })
+      .first()
+      .click();
+
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.getByLabel("Select Required Date").fill("2028-09-14");
+    await page.getByLabel("Field Location & Crop Notes").fill("Lifecycle E2E booking");
+    await page.getByRole("button", { name: /Send Booking Request/i }).click();
+    await expect(page.getByText(/Simulated booking #/i)).toBeVisible();
+    await page.getByRole("button", { name: /Close equipment details modal/i }).click();
+
+    // 2. Owner signs in, accepts booking, and completes it
+    await page.getByRole("button", { name: /Sign Out/i }).click();
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: /Kaveri Delta Agro Rentals/i }).click();
+    await expect(page.getByText(/Equipment Owner Portal/i)).toBeVisible();
+
+    const bookingRow = page.locator("div.py-3").filter({ hasText: "2028-09-14" });
+    await expect(bookingRow).toBeVisible();
+    await bookingRow.getByRole("button", { name: /Accept booking request/i }).click();
+
+    await expect(bookingRow.getByRole("button", { name: /Mark Completed/i })).toBeVisible();
+    await bookingRow.getByRole("button", { name: /Mark Completed/i }).click();
+    await expect(bookingRow.getByText("Completed")).toBeVisible();
   });
 
   test("AI Equipment Matcher explainable scores and Tamil Farm Voice AI flow", async ({ page }) => {
@@ -102,7 +151,7 @@ test.describe("FarmShare AI End-to-End Workflows", () => {
     await page.getByRole("button", { name: /Publish Listing/i }).click();
     await expect(page.getByText(/E2E Seed Drill Planter/i)).toBeVisible();
 
-    // Sign out owner and sign in as Demo Admin
+    // Sign out owner and sign in as Demo Admin and execute verification action
     await page.getByRole("button", { name: /Sign Out/i }).click();
     await page.getByRole("button", { name: "Sign In" }).click();
     await page.getByRole("button", { name: /Verify owners, inspect reported listings/i }).click();
@@ -110,6 +159,12 @@ test.describe("FarmShare AI End-to-End Workflows", () => {
     await expect(page.getByRole("heading", { name: /FarmShare AI Operations/i })).toBeVisible();
     await expect(page.getByText(/Platform Governance Console/i)).toBeVisible();
     await expect(page.getByText(/Farmers/i).first()).toBeVisible();
+
+    const verifyButton = page.getByRole("button", { name: "Verify" }).first();
+    if (await verifyButton.isVisible()) {
+      await verifyButton.click();
+      await expect(page.getByText(/Verification/i).first()).toBeVisible();
+    }
   });
 
   test("Keyboard-only navigation, skip link, List view, modal focus trap, and Escape focus restore", async ({
@@ -139,8 +194,13 @@ test.describe("FarmShare AI End-to-End Workflows", () => {
     }
     expect(reachedListView).toBe(true);
     await page.keyboard.press("Enter");
-    await expect(page.getByRole("button", { name: "List view" })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("list", { name: "Agricultural equipment list view" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "List view" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+    await expect(
+      page.getByRole("list", { name: "Agricultural equipment list view" })
+    ).toBeVisible();
 
     // 3. Tab to the first "Inspect & Book" button and open EquipmentModal via Enter
     let reachedInspect = false;
@@ -187,5 +247,65 @@ test.describe("FarmShare AI End-to-End Workflows", () => {
       () => document.activeElement?.getAttribute("data-e2e-trigger") === "true"
     );
     expect(restoredToTrigger).toBe(true);
+  });
+
+  test("WCAG 2.1 AA Chromium accessibility audit across all views and dashboards", async ({
+    page,
+  }) => {
+    const assertCleanAxe = async (label: string) => {
+      const results = await new AxeBuilder({ page })
+        .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+        .analyze();
+      expect(
+        results.violations,
+        `Axe violations on ${label}: ${JSON.stringify(results.violations, null, 2)}`
+      ).toEqual([]);
+    };
+
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: /Inspect & Book/i }).first()).toBeVisible();
+    await assertCleanAxe("Marketplace");
+
+    await page.getByRole("button", { name: "AI Matcher" }).click();
+    await assertCleanAxe("AI Matcher");
+
+    await page.getByRole("button", { name: "Activity Guide" }).click();
+    await assertCleanAxe("Activity Guide");
+
+    await page.getByRole("button", { name: "Farm Voice AI" }).click();
+    await assertCleanAxe("Farm Voice AI");
+
+    // Farmer Dashboard
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: /Muthukumar Selvam/i }).click();
+    await expect(page.getByRole("heading", { name: /Vanakkam, Muthukumar Selvam/i })).toBeVisible();
+    await assertCleanAxe("Farmer Dashboard");
+
+    // Owner Dashboard
+    await page.getByRole("button", { name: /Sign Out/i }).click();
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: /Kaveri Delta Agro Rentals/i }).click();
+    await expect(page.getByText(/Equipment Owner Portal/i)).toBeVisible();
+    await assertCleanAxe("Owner Dashboard");
+
+    // Admin Dashboard
+    await page.getByRole("button", { name: /Sign Out/i }).click();
+    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: /Verify owners, inspect reported listings/i }).click();
+    await expect(page.getByRole("heading", { name: /FarmShare AI Operations/i })).toBeVisible();
+    await assertCleanAxe("Admin Dashboard");
+
+    // Verify 320px viewport has zero horizontal overflow and global EN/TA toggle updates <html lang>
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto("/");
+    const hasOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth
+    );
+    expect(hasOverflow).toBe(false);
+
+    await page.getByRole("button", { name: /Switch interface language to Tamil/i }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "ta");
+    await page.getByRole("button", { name: /Switch interface language to English/i }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
   });
 });

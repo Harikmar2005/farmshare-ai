@@ -1,20 +1,15 @@
 import { useEffect, useState } from "react";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-} from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
 import { apiFetch } from "../../lib/api.ts";
 import type { BookingRecord, UserAccount } from "../../types.ts";
 import { StatCard } from "./StatCard.tsx";
 import { BookingTable } from "./BookingTable.tsx";
 
+/** Props for the platform governance and moderation admin console. */
 export interface AdminDashboardProps {
+  /** Authenticated administrator user account. */
   user: UserAccount;
+  /** Counter incremented on external booking changes to refresh metrics. */
   refreshSignal: number;
 }
 
@@ -22,6 +17,7 @@ export function AdminDashboard({ user, refreshSignal }: AdminDashboardProps) {
   const [tab, setTab] = useState<"verifications" | "reports" | "equipment" | "users" | "bookings">(
     "verifications"
   );
+  const [showChartTable, setShowChartTable] = useState(false);
   const [overview, setOverview] = useState<{
     stats: {
       total_farmers: number;
@@ -147,7 +143,10 @@ export function AdminDashboard({ user, refreshSignal }: AdminDashboardProps) {
     return (
       <div className="max-w-7xl mx-auto p-8 text-sm text-slate-600">
         {adminError ? (
-          <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+          <div
+            role="alert"
+            className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs"
+          >
             {adminError}
           </div>
         ) : (
@@ -167,7 +166,10 @@ export function AdminDashboard({ user, refreshSignal }: AdminDashboardProps) {
       </div>
 
       {adminError && (
-        <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+        <div
+          role="alert"
+          className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs"
+        >
           {adminError}
         </div>
       )}
@@ -196,27 +198,76 @@ export function AdminDashboard({ user, refreshSignal }: AdminDashboardProps) {
 
       {/* Category Distribution Chart */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-        <h2 className="text-base font-semibold text-slate-900">
-          Platform Machinery Coverage Across 8 Categories
-        </h2>
-        <div className="h-56 w-full">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={overview.category_breakdown}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
-              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-              <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
-              <Tooltip />
-              <Bar dataKey="count" fill="#15803D" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-base font-semibold text-slate-900">
+            Platform Machinery Coverage Across 8 Categories
+          </h2>
+          <button
+            type="button"
+            aria-expanded={showChartTable}
+            onClick={() => setShowChartTable((prev) => !prev)}
+            className="px-2.5 py-1 text-xs font-medium text-slate-700 border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer shrink-0"
+          >
+            {showChartTable ? "Hide data table" : "View data table"}
+          </button>
         </div>
+        <figure aria-label="Platform Machinery Coverage Across 8 Categories">
+          <figcaption className="sr-only">
+            {overview.category_breakdown.map((c) => `${c.name}: ${c.count} listings`).join("; ")}
+          </figcaption>
+          <div className="h-56 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={overview.category_breakdown}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" />
+                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+                <Tooltip />
+                <Bar dataKey="count" fill="#15803D" radius={[4, 4, 0, 0]} />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </figure>
+        {showChartTable && (
+          <div className="overflow-x-auto pt-2 border-t border-slate-200">
+            <table className="w-full text-left text-xs">
+              <caption className="sr-only">
+                Equipment listings count by agricultural category
+              </caption>
+              <thead className="border-b border-slate-200 text-slate-700">
+                <tr>
+                  <th scope="col" className="py-1.5 pr-4 font-semibold">
+                    Category
+                  </th>
+                  <th scope="col" className="py-1.5 font-semibold text-right">
+                    Listings
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {overview.category_breakdown.map((cat) => (
+                  <tr key={cat.name}>
+                    <td className="py-1.5 pr-4 font-medium text-slate-900">{cat.name}</td>
+                    <td className="py-1.5 text-right font-mono tabular-nums">{cat.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Admin Tabs */}
       <div className="space-y-4">
-        <div role="tablist" aria-label="Admin governance sections" className="flex flex-wrap gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">
+        <div
+          role="tablist"
+          aria-label="Admin governance sections"
+          className="flex flex-wrap gap-1 p-1 bg-slate-200/70 rounded-lg w-fit"
+        >
           {[
-            { id: "verifications", label: `Owner Verifications (${overview.verifications.length})` },
+            {
+              id: "verifications",
+              label: `Owner Verifications (${overview.verifications.length})`,
+            },
             { id: "reports", label: `Reported Listings (${overview.reports.length})` },
             { id: "equipment", label: `Equipment (${overview.equipment.length})` },
             { id: "users", label: `Users (${overview.users.length})` },
@@ -238,7 +289,11 @@ export function AdminDashboard({ user, refreshSignal }: AdminDashboardProps) {
           ))}
         </div>
 
-        <div id="admin-tabpanel" role="tabpanel" className="bg-white border border-slate-200 rounded-xl p-5 overflow-x-auto">
+        <div
+          id="admin-tabpanel"
+          role="tabpanel"
+          className="bg-white border border-slate-200 rounded-xl p-5 overflow-x-auto"
+        >
           {tab === "verifications" && (
             <table className="w-full text-left text-xs">
               <thead className="border-b border-slate-200 text-slate-600">

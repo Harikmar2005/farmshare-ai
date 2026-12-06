@@ -10,11 +10,7 @@ export const strongPasswordSchema = z
 export const registerSchema = z.object({
   full_name: z.string().trim().min(2, "Full name is required.").max(120),
   email: z.string().trim().email("Valid email address is required.").max(160),
-  phone: z
-    .string()
-    .trim()
-    .min(8, "Valid phone number is required.")
-    .max(24),
+  phone: z.string().trim().min(8, "Valid phone number is required.").max(24),
   password: strongPasswordSchema,
   role: z.enum(["farmer", "owner"]),
   district: z.string().trim().min(2).max(80).default("Thanjavur"),
@@ -127,7 +123,10 @@ export const aiMatchSchema = z.object({
   requiredEquipment: z.string().trim().max(120).optional(),
   farmSizeAcres: z.coerce.number().min(0.1).max(1000).default(2.5),
   district: z.string().trim().min(2).max(80).default("Thanjavur"),
-  requiredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  requiredDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/)
+    .optional(),
   budget: z.coerce.number().min(0).max(500000).optional(),
 });
 
@@ -142,4 +141,47 @@ export const aiVoiceSchema = z.object({
   query: z.string().trim().min(1, "Please speak or enter a farming question.").max(500),
   language: z.enum(["ta", "en"]).default("ta"),
   district: z.string().trim().max(80).optional(),
+});
+
+export const changePasswordSchema = z.object({
+  current_password: z.string().min(1, "Current password is required.").max(128),
+  new_password: strongPasswordSchema,
+});
+
+export const idParamSchema = z.object({
+  id: z.coerce.number().int().positive("ID must be a positive integer."),
+});
+
+export const ownerUserIdParamSchema = z.object({
+  ownerUserId: z.coerce.number().int().positive("Owner user ID must be a positive integer."),
+});
+
+const emptyToUndefined = (v: unknown) => (v === "" ? undefined : v);
+
+export const paginationQuerySchema = z.object({
+  page: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(1000).default(1)),
+  limit: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(200).default(50)),
+});
+
+export const adminOverviewQuerySchema = z.object({
+  page: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(1000).default(1)),
+  limit: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(200).default(100)),
+});
+
+export const equipmentQuerySchema = z.object({
+  search: z.string().trim().max(120).optional().default(""),
+  category: z.string().trim().max(80).optional().default(""),
+  district: z.string().trim().max(80).optional().default(""),
+  maxPrice: z.preprocess(
+    emptyToUndefined,
+    z.coerce.number().min(0).max(500000).optional().default(0)
+  ),
+  availableOnly: z.preprocess(emptyToUndefined, z.enum(["true", "false"]).optional()),
+  nearDistrict: z.string().trim().max(80).optional().default(""),
+  sort: z.preprocess(
+    emptyToUndefined,
+    z.enum(["distance", "price_asc", "price_desc", "rating"]).optional().default("distance")
+  ),
+  page: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(1000).default(1)),
+  limit: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(100).default(50)),
 });

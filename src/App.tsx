@@ -1,4 +1,4 @@
-import { Suspense, lazy, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { setAuthToken } from "./lib/api.ts";
 import type { FarmerProfile, UserAccount } from "./types.ts";
 import { Navbar, type AppSection } from "./components/Navbar.tsx";
@@ -18,9 +18,13 @@ export default function App() {
   const [selectedEquipmentId, setSelectedEquipmentId] = useState<number | null>(null);
   const [refreshSignal, setRefreshSignal] = useState(0);
   const [lowBandwidth, setLowBandwidth] = useState(false);
+  const [language, setLanguage] = useState<"en" | "ta">("en");
 
-  const farmerProfile =
-    user?.role === "farmer" ? (user.profile as FarmerProfile | null) : null;
+  useEffect(() => {
+    document.documentElement.lang = language;
+  }, [language]);
+
+  const farmerProfile = user?.role === "farmer" ? (user.profile as FarmerProfile | null) : null;
 
   const handleAuthenticated = (loggedInUser: UserAccount) => {
     setUser(loggedInUser);
@@ -46,6 +50,8 @@ export default function App() {
         activeSection={activeSection}
         onNavigate={setActiveSection}
         user={user}
+        language={language}
+        onToggleLanguage={() => setLanguage((prev) => (prev === "en" ? "ta" : "en"))}
         onOpenAuth={() => setAuthModalOpen(true)}
         onLogout={handleLogout}
       />

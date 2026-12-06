@@ -3,6 +3,8 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { FarmerDashboard } from "../../src/components/dashboard/FarmerDashboard.tsx";
 import type { UserAccount } from "../../src/types.ts";
+import { expectNoAxeViolations } from "./axeHelper.ts";
+import { jsonResponse, requestUrl } from "./fetchHelper.ts";
 
 afterEach(() => {
   cleanup();
@@ -35,63 +37,54 @@ const demoFarmer: UserAccount = {
 
 describe("FarmerDashboard component", () => {
   it("loads nearby machinery, renders upcoming and completed bookings, and submits review", async () => {
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const url = String(input);
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      const url = requestUrl(input);
       if (url.includes("/api/bookings") && (!init?.method || init.method === "GET")) {
-        return {
-          ok: true,
-          json: async () => ({
-            bookings: [
-              {
-                id: 101,
-                equipment_id: 1,
-                equipment_name: "Kubota Harvester",
-                booking_date: "2028-04-10",
-                duration_type: "days",
-                duration_value: 1,
-                total_price: 5000,
-                status: "Pending",
-              },
-              {
-                id: 102,
-                equipment_id: 2,
-                equipment_name: "Mahindra 475 DI",
-                booking_date: "2026-01-12",
-                duration_type: "hours",
-                duration_value: 4,
-                total_price: 2200,
-                status: "Completed",
-                has_review: 0,
-              },
-            ],
-          }),
-        } as Response;
+        return jsonResponse({
+          bookings: [
+            {
+              id: 101,
+              equipment_id: 1,
+              equipment_name: "Kubota Harvester",
+              booking_date: "2028-04-10",
+              duration_type: "days",
+              duration_value: 1,
+              total_price: 5000,
+              status: "Pending",
+            },
+            {
+              id: 102,
+              equipment_id: 2,
+              equipment_name: "Mahindra 475 DI",
+              booking_date: "2026-01-12",
+              duration_type: "hours",
+              duration_value: 4,
+              total_price: 2200,
+              status: "Completed",
+              has_review: 0,
+            },
+          ],
+        });
       }
       if (url.includes("/api/equipment")) {
-        return {
-          ok: true,
-          json: async () => ({
-            equipment: [
-              {
-                id: 5,
-                name: "7HP Mini Rotary Tiller",
-                category_name: "Land Preparation",
-                distance_km: 6.4,
-                price_per_hour: 320,
-                price_per_day: 1600,
-              },
-            ],
-          }),
-        } as Response;
+        return jsonResponse({
+          equipment: [
+            {
+              id: 5,
+              name: "7HP Mini Rotary Tiller",
+              category_name: "Land Preparation",
+              distance_km: 6.4,
+              price_per_hour: 320,
+              price_per_day: 1600,
+            },
+          ],
+        });
       }
-      if (url.includes("/api/reviews")) {
-        return { ok: true, json: async () => ({ ok: true }) } as Response;
-      }
-      return { ok: true, json: async () => ({ ok: true }) } as Response;
+      return jsonResponse({ ok: true });
     });
 
     const onSelectEquipment = vi.fn();
-    render(
+    const { container } = render(
       <FarmerDashboard
         user={demoFarmer}
         onSelectEquipment={onSelectEquipment}
@@ -105,6 +98,7 @@ describe("FarmerDashboard component", () => {
     expect(await screen.findByText("7HP Mini Rotary Tiller")).toBeInTheDocument();
     expect(screen.getByText("Upcoming Bookings (1)")).toBeInTheDocument();
     expect(screen.getByText("Booking History & Reviews (1)")).toBeInTheDocument();
+    await expectNoAxeViolations(container);
 
     fireEvent.click(screen.getByRole("button", { name: "Book Equipment" }));
     expect(onSelectEquipment).toHaveBeenCalledWith(5);

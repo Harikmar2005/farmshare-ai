@@ -18,13 +18,29 @@ jobs:
           node-version: "22"
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
 
-      - name: TypeScript type check & ESLint
-        run: npm run lint && npm run lint:eslint
+      - name: Security audit
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: TypeScript type check, ESLint & Prettier format
+        run: npm run lint && npm run lint:eslint && npm run format:check
 
       - name: Run unit, API, component & coverage tests
         run: npm run test:coverage
 
+      - name: Upload coverage report artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-coverage
+          path: coverage/
+
       - name: Build production bundle
         run: npm run build
+
+      - name: Install Playwright Chromium browser
+        run: npx playwright install chromium
+
+      - name: Run Playwright E2E & accessibility suite
+        run: npm run test:e2e

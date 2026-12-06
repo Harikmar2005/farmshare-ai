@@ -1,12 +1,7 @@
 import { useEffect, useState } from "react";
 import { Mic, Sparkles } from "lucide-react";
 import { apiFetch } from "../../lib/api.ts";
-import type {
-  BookingRecord,
-  EquipmentItem,
-  FarmerProfile,
-  UserAccount,
-} from "../../types.ts";
+import type { BookingRecord, EquipmentItem, FarmerProfile, UserAccount } from "../../types.ts";
 import type { AppSection } from "../Navbar.tsx";
 
 export const TAMIL_NADU_DISTRICTS = [
@@ -19,11 +14,17 @@ export const TAMIL_NADU_DISTRICTS = [
   "Chennai",
 ];
 
+/** Props for the farmer bookings, reviews, and farm profile workspace. */
 export interface FarmerDashboardProps {
+  /** Authenticated farmer user account and farm profile. */
   user: UserAccount;
+  /** Opens the equipment detail and booking modal. */
   onSelectEquipment: (id: number) => void;
+  /** Navigates to Marketplace, AI Matcher, or Voice AI sections. */
   onNavigate: (section: AppSection) => void;
+  /** Counter incremented when bookings change externally. */
   refreshSignal: number;
+  /** Propagates updated farmer profile state to the parent App. */
   onUserUpdated: (u: UserAccount) => void;
 }
 
@@ -146,7 +147,10 @@ export function FarmerDashboard({
   return (
     <section className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-8">
       {actionError && (
-        <div role="alert" className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+        <div
+          role="alert"
+          className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700"
+        >
           {actionError}
         </div>
       )}
@@ -156,13 +160,11 @@ export function FarmerDashboard({
           <p className="text-xs font-medium text-[#15803D]">
             Farmer Workspace {user.is_demo ? "· Demo Profile" : ""}
           </p>
-          <h1 className="text-2xl font-bold text-slate-900 mt-1">
-            Vanakkam, {user.full_name}
-          </h1>
+          <h1 className="text-2xl font-bold text-slate-900 mt-1">Vanakkam, {user.full_name}</h1>
           <p className="text-sm text-slate-600 mt-1">
             {profile?.village}, {profile?.district} ·{" "}
-            <span className="font-mono tabular-nums">{profile?.farm_size_acres} acres</span> · Crops:{" "}
-            {profile?.primary_crops}
+            <span className="font-mono tabular-nums">{profile?.farm_size_acres} acres</span> ·
+            Crops: {profile?.primary_crops}
           </p>
           {profileMsg && (
             <p role="status" className="text-xs text-[#15803D] mt-1">
@@ -203,11 +205,14 @@ export function FarmerDashboard({
       {editingProfile && (
         <form
           id="farmer-profile-form"
-          onSubmit={handleSaveProfile}
+          onSubmit={(e) => void handleSaveProfile(e)}
           className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
         >
           <div>
-            <label htmlFor="farmer-prof-district" className="block text-xs font-medium text-slate-700 mb-1">
+            <label
+              htmlFor="farmer-prof-district"
+              className="block text-xs font-medium text-slate-700 mb-1"
+            >
               District
             </label>
             <select
@@ -224,7 +229,10 @@ export function FarmerDashboard({
             </select>
           </div>
           <div>
-            <label htmlFor="farmer-prof-town" className="block text-xs font-medium text-slate-700 mb-1">
+            <label
+              htmlFor="farmer-prof-town"
+              className="block text-xs font-medium text-slate-700 mb-1"
+            >
               Village / Town
             </label>
             <input
@@ -236,7 +244,10 @@ export function FarmerDashboard({
             />
           </div>
           <div>
-            <label htmlFor="farmer-prof-acres" className="block text-xs font-medium text-slate-700 mb-1">
+            <label
+              htmlFor="farmer-prof-acres"
+              className="block text-xs font-medium text-slate-700 mb-1"
+            >
               Acres
             </label>
             <input
@@ -249,7 +260,10 @@ export function FarmerDashboard({
             />
           </div>
           <div>
-            <label htmlFor="farmer-prof-crops" className="block text-xs font-medium text-slate-700 mb-1">
+            <label
+              htmlFor="farmer-prof-crops"
+              className="block text-xs font-medium text-slate-700 mb-1"
+            >
               Primary Crops
             </label>
             <input
@@ -320,9 +334,19 @@ export function FarmerDashboard({
           {loading ? (
             <p className="text-xs text-slate-600">Loading...</p>
           ) : upcoming.length === 0 ? (
-            <p className="text-xs text-slate-600">
-              No upcoming bookings. Browse the marketplace to schedule equipment.
-            </p>
+            <div className="space-y-3 py-2">
+              <p className="text-xs text-slate-600">
+                No upcoming bookings yet. Browse nearby listings or use AI Matcher to schedule
+                machinery for your crop stage.
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate("marketplace")}
+                className="px-3.5 py-2 bg-[#DCFCE7] hover:bg-emerald-200 text-[#14532D] text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Browse Equipment Marketplace
+              </button>
+            </div>
           ) : (
             <div className="divide-y divide-slate-100">
               {upcoming.map((b) => (
@@ -354,7 +378,19 @@ export function FarmerDashboard({
             Booking History & Reviews ({history.length})
           </h2>
           {history.length === 0 ? (
-            <p className="text-xs text-slate-600">No past bookings recorded yet.</p>
+            <div className="space-y-3 py-2">
+              <p className="text-xs text-slate-600">
+                Completed and cancelled bookings appear here so you can rate verified equipment
+                owners.
+              </p>
+              <button
+                type="button"
+                onClick={() => onNavigate("activity-guide")}
+                className="px-3.5 py-2 border border-slate-300 hover:bg-slate-50 text-slate-800 text-xs font-semibold rounded-lg cursor-pointer"
+              >
+                Plan Crop Activity Stages
+              </button>
+            </div>
           ) : (
             <div className="divide-y divide-slate-100">
               {history.map((b) => (
@@ -387,11 +423,14 @@ export function FarmerDashboard({
                   {reviewBookingId === b.id && (
                     <form
                       id={`review-form-${b.id}`}
-                      onSubmit={handleSubmitReview}
+                      onSubmit={(e) => void handleSubmitReview(e)}
                       className="p-3 bg-[#F8FAF5] border border-slate-200 rounded-lg space-y-2"
                     >
                       <div className="flex items-center gap-3">
-                        <label htmlFor={`review-rating-${b.id}`} className="text-xs font-medium text-slate-700">
+                        <label
+                          htmlFor={`review-rating-${b.id}`}
+                          className="text-xs font-medium text-slate-700"
+                        >
                           Rating:
                         </label>
                         <select
