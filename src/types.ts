@@ -91,12 +91,30 @@ export interface EquipmentItem {
   status: "active" | "paused" | "flagged";
   is_demo: boolean;
   owner_name: string;
-  owner_phone?: string;
   business_name: string;
   verification_status: string;
   rating_avg: number;
   total_reviews: number;
   distance_km?: number;
+}
+
+export interface EquipmentAlternative {
+  id: number;
+  name: string;
+  tamil_name: string;
+  category_id: number;
+  category_name: string;
+  district: string;
+  town: string;
+  village: string;
+  price_per_hour: number;
+  price_per_day: number;
+  condition: string;
+  distance_km: number;
+  next_available_date: string;
+  image_url: string;
+  business_name: string;
+  rating_avg: number;
 }
 
 export interface BookingRecord {
@@ -108,6 +126,9 @@ export interface BookingRecord {
   duration_type: "hours" | "days";
   duration_value: number;
   total_price: number;
+  fulfillment?: "Pickup" | "Delivery";
+  delivery_village?: string | null;
+  intended_use?: string | null;
   notes: string;
   status: "Pending" | "Accepted" | "Rejected" | "Completed" | "Cancelled";
   is_simulated: number;
@@ -118,8 +139,9 @@ export interface BookingRecord {
   district?: string;
   town?: string;
   farmer_name: string;
-  farmer_phone?: string;
+  farmer_phone?: string | null;
   owner_name: string;
+  owner_phone?: string | null;
   owner_business?: string;
   has_review?: number;
 }

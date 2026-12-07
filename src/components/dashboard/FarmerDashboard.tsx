@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Mic, Sparkles } from "lucide-react";
+import { Mic, Phone, Sparkles } from "lucide-react";
 import { apiFetch } from "../../lib/api.ts";
 import type { BookingRecord, EquipmentItem, FarmerProfile, UserAccount } from "../../types.ts";
 import type { AppSection } from "../Navbar.tsx";
@@ -349,26 +349,64 @@ export function FarmerDashboard({
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
-              {upcoming.map((b) => (
-                <div key={b.id} className="py-3 flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-slate-900 truncate">
-                      {b.equipment_name}
+              {upcoming.map((b) => {
+                const isAccepted = b.status === "Accepted";
+                const dialHref = b.owner_phone ? `tel:${b.owner_phone.replace(/[^\d+]/g, "")}` : "";
+                return (
+                  <div key={b.id} className="py-3 flex items-start justify-between gap-4">
+                    <div className="min-w-0 space-y-1">
+                      <div className="text-sm font-semibold text-slate-900 truncate">
+                        {b.equipment_name}
+                      </div>
+                      <div className="text-xs text-slate-600 font-mono tabular-nums">
+                        {b.booking_date} · {b.duration_value} {b.duration_type} · ₹
+                        {b.total_price.toLocaleString("en-IN")} · {b.status}
+                      </div>
+                      <div className="text-xs text-slate-600">
+                        {b.fulfillment || "Pickup"}
+                        {b.fulfillment === "Delivery" && b.delivery_village
+                          ? ` (${b.delivery_village})`
+                          : ""}
+                        {b.intended_use ? ` · ${b.intended_use}` : ""}
+                      </div>
+                      {isAccepted ? (
+                        <div className="text-xs text-slate-700 flex flex-wrap items-center gap-2 pt-0.5">
+                          <span className="font-medium text-slate-900">{b.owner_name}</span>
+                          {b.owner_business && (
+                            <span className="text-slate-600">· {b.owner_business}</span>
+                          )}
+                          {b.owner_phone && (
+                            <>
+                              <span className="font-mono tabular-nums text-slate-800">
+                                · {b.owner_phone}
+                              </span>
+                              <a
+                                href={dialHref}
+                                aria-label={`Call ${b.owner_name} at ${b.owner_phone}`}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#DCFCE7] hover:bg-emerald-200 text-[#14532D] font-semibold"
+                              >
+                                <Phone className="w-3 h-3" aria-hidden="true" />
+                                Call
+                              </a>
+                            </>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-xs text-slate-600">
+                          Contact shown after the owner accepts your request
+                        </p>
+                      )}
                     </div>
-                    <div className="text-xs text-slate-600 font-mono tabular-nums mt-0.5">
-                      {b.booking_date} · {b.duration_value} {b.duration_type} · ₹
-                      {b.total_price.toLocaleString("en-IN")} · {b.status}
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleCancelBooking(b.id)}
+                      className="px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-md cursor-pointer shrink-0"
+                    >
+                      Cancel
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void handleCancelBooking(b.id)}
-                    className="px-3 py-1.5 text-xs font-medium text-red-700 bg-red-50 hover:bg-red-100 rounded-md cursor-pointer shrink-0"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -402,6 +440,13 @@ export function FarmerDashboard({
                       </div>
                       <div className="text-xs text-slate-600 font-mono tabular-nums mt-0.5">
                         {b.booking_date} · ₹{b.total_price.toLocaleString("en-IN")} · {b.status}
+                      </div>
+                      <div className="text-xs text-slate-600 mt-0.5">
+                        {b.fulfillment || "Pickup"}
+                        {b.fulfillment === "Delivery" && b.delivery_village
+                          ? ` (${b.delivery_village})`
+                          : ""}
+                        {b.intended_use ? ` · ${b.intended_use}` : ""}
                       </div>
                     </div>
                     {b.status === "Completed" && !b.has_review && (

@@ -56,12 +56,13 @@ export interface EquipmentQueryRow {
   status: EquipmentStatus;
   is_demo: number;
   owner_name: string;
-  owner_phone: string;
   business_name: string;
   verification_status: string;
   rating_avg: number;
   total_reviews: number;
 }
+
+export type BookingFulfillment = "Pickup" | "Delivery";
 
 export interface BookingRow {
   id: number;
@@ -72,6 +73,9 @@ export interface BookingRow {
   duration_type: "hours" | "days";
   duration_value: number;
   total_price: number;
+  fulfillment: BookingFulfillment;
+  delivery_village: string | null;
+  intended_use: string | null;
   notes: string;
   status: BookingStatus;
   is_simulated: number;

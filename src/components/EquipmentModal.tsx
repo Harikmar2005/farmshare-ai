@@ -9,9 +9,9 @@ import {
   AlertCircle,
   CheckCircle2,
 } from "lucide-react";
-import { apiFetch } from "../lib/api.ts";
+import { ApiError, apiFetch } from "../lib/api.ts";
 import { useFocusTrap } from "../lib/useFocusTrap.ts";
-import type { EquipmentItem, UserAccount } from "../types.ts";
+import type { EquipmentAlternative, EquipmentItem, UserAccount } from "../types.ts";
 import { EquipmentVisual } from "./EquipmentVisual.tsx";
 
 /** Props for the equipment inspection, calendar, and simulated booking modal. */
@@ -26,6 +26,8 @@ export interface EquipmentModalProps {
   onClose: () => void;
   /** Callback to open the authentication modal when guest tries to book. */
   onOpenAuth: () => void;
+  /** Callback invoked to switch the modal to a nearby alternative listing. */
+  onSelectEquipment?: (id: number) => void;
   /** Callback invoked after a booking is created to refresh dashboards. */
   onBookingCreated: () => void;
 }
@@ -49,20 +51,27 @@ export function EquipmentModal({
   lowBandwidth = false,
   onClose,
   onOpenAuth,
+  onSelectEquipment,
   onBookingCreated,
 }: EquipmentModalProps) {
   const [detail, setDetail] = useState<EquipmentDetailResponse | null>(null);
   const [loading, setLoading] = useState(false);
 
+  const [windowStartMs] = useState(() => Date.now());
   const [bookingDate, setBookingDate] = useState(() =>
     new Date(Date.now() + 86400000).toISOString().slice(0, 10)
   );
   const [durationType, setDurationType] = useState<"hours" | "days">("hours");
   const [durationValue, setDurationValue] = useState(4);
+  const [fulfillment, setFulfillment] = useState<"Pickup" | "Delivery">("Pickup");
+  const [deliveryVillage, setDeliveryVillage] = useState("");
+  const [intendedUse, setIntendedUse] = useState<string>("Land preparation");
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [bookingError, setBookingError] = useState("");
   const [bookingSuccess, setBookingSuccess] = useState("");
+  const [alternatives, setAlternatives] = useState<EquipmentAlternative[]>([]);
+  const [conflictTriggered, setConflictTriggered] = useState(false);
 
   // Report state
   const [showReport, setShowReport] = useState(false);
@@ -86,6 +95,8 @@ export function EquipmentModal({
           setDetail(data);
           setBookingError("");
           setBookingSuccess("");
+          setAlternatives([]);
+          setConflictTriggered(false);
           setShowReport(false);
           setReportMsg("");
         }
@@ -105,8 +116,6 @@ export function EquipmentModal({
     };
   }, [equipmentId]);
 
-  if (!equipmentId) return null;
-
   const activeDetail = detail?.equipment.id === equipmentId ? detail : null;
   const eq = activeDetail?.equipment;
   const unavailableDates = new Set([
@@ -114,6 +123,60 @@ export function EquipmentModal({
     ...(activeDetail?.booked_dates.map((b) => b.booking_date) || []),
   ]);
   const isSelectedDateUnavailable = unavailableDates.has(bookingDate);
+
+  const hasFreeDateInWindow = (() => {
+    if (!eq) return true;
+    if (!eq.is_available) return false;
+    for (let i = 0; i < 30; i += 1) {
+      const candidate = new Date(windowStartMs + i * 86400000).toISOString().slice(0, 10);
+      if (!unavailableDates.has(candidate)) return true;
+    }
+    return false;
+  })();
+
+  const shouldShowAlternatives = Boolean(
+    eq &&
+    (isSelectedDateUnavailable || !eq.is_available || !hasFreeDateInWindow || conflictTriggered)
+  );
+
+  const [alternativesKey, setAlternativesKey] = useState<string | null>(null);
+  const targetAltKey =
+    eq && (isSelectedDateUnavailable || !eq.is_available || !hasFreeDateInWindow)
+      ? `${eq.id}:${bookingDate}`
+      : null;
+  const loadingAlternatives = Boolean(targetAltKey && alternativesKey !== targetAltKey);
+
+  useEffect(() => {
+    if (!eq || !targetAltKey) {
+      return;
+    }
+    let cancelled = false;
+    const controller = new AbortController();
+
+    apiFetch<{ alternatives: EquipmentAlternative[] }>(
+      `/api/equipment/${eq.id}/alternatives?date=${encodeURIComponent(bookingDate)}`,
+      { signal: controller.signal }
+    )
+      .then((res) => {
+        if (!cancelled) {
+          setAlternatives(res.alternatives || []);
+          setAlternativesKey(targetAltKey);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled && (err as { name?: string })?.name !== "AbortError") {
+          setAlternatives([]);
+          setAlternativesKey(targetAltKey);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, [eq, bookingDate, targetAltKey]);
+
+  if (!equipmentId) return null;
 
   const estimatedPrice = eq
     ? durationType === "hours"
@@ -132,28 +195,44 @@ export function EquipmentModal({
       setBookingError("Switch to a Farmer account to submit equipment booking requests.");
       return;
     }
+    if (fulfillment === "Delivery" && deliveryVillage.trim().length < 2) {
+      setBookingError("Delivery village is required when Delivery is selected.");
+      return;
+    }
     setSubmitting(true);
     setBookingError("");
     setBookingSuccess("");
     try {
       const res = await apiFetch<{ id: number; total_price: number }>("/api/bookings", {
         method: "POST",
-        dedupeKey: `book:${eq!.id}:${bookingDate}:${durationType}:${durationValue}`,
+        dedupeKey: `book:${eq!.id}:${bookingDate}:${durationType}:${durationValue}:${fulfillment}`,
         body: JSON.stringify({
           equipment_id: eq!.id,
           booking_date: bookingDate,
           duration_type: durationType,
           duration_value: durationValue,
+          fulfillment,
+          ...(fulfillment === "Delivery" ? { delivery_village: deliveryVillage.trim() } : {}),
+          intended_use: intendedUse,
           notes,
         }),
       });
       setBookingSuccess(
         `Simulated booking #${res.id} sent for ₹${res.total_price.toLocaleString("en-IN")}. Owner will review shortly.`
       );
+      setConflictTriggered(false);
+      setAlternatives([]);
       onBookingCreated();
       const refreshed = await apiFetch<EquipmentDetailResponse>(`/api/equipment/${eq!.id}`);
       setDetail(refreshed);
     } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setConflictTriggered(true);
+        const payload = err.data as { alternatives?: EquipmentAlternative[] } | undefined;
+        if (Array.isArray(payload?.alternatives)) {
+          setAlternatives(payload.alternatives);
+        }
+      }
       setBookingError(err instanceof Error ? err.message : "Could not place booking");
     } finally {
       setSubmitting(false);
@@ -408,7 +487,7 @@ export function EquipmentModal({
                       htmlFor="booking-date"
                       className="block text-xs font-medium text-slate-700 mb-1"
                     >
-                      Select Required Date
+                      Select Required Date <span lang="ta">/ தேவைப்படும் தேதி</span>
                     </label>
                     <input
                       id="booking-date"
@@ -436,7 +515,7 @@ export function EquipmentModal({
 
                   <div>
                     <span className="block text-xs font-medium text-slate-700 mb-1">
-                      Rental Unit
+                      Rental Unit <span lang="ta">/ வாடகை அலகு</span>
                     </span>
                     <div className="grid grid-cols-2 gap-2" role="group" aria-label="Rental unit">
                       <button
@@ -477,7 +556,7 @@ export function EquipmentModal({
                       htmlFor="booking-duration"
                       className="block text-xs font-medium text-slate-700 mb-1"
                     >
-                      Duration ({durationType})
+                      Duration ({durationType}) <span lang="ta">/ கால அளவு</span>
                     </label>
                     <input
                       id="booking-duration"
@@ -490,12 +569,108 @@ export function EquipmentModal({
                     />
                   </div>
 
+                  <fieldset className="space-y-1.5">
+                    <legend className="block text-xs font-medium text-slate-700">
+                      Fulfillment <span lang="ta">/ பெறுதல் முறை</span>
+                    </legend>
+                    <div className="grid grid-cols-2 gap-2">
+                      <label
+                        htmlFor="booking-fulfillment-pickup"
+                        className={`flex items-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold border cursor-pointer ${
+                          fulfillment === "Pickup"
+                            ? "bg-[#DCFCE7] text-[#14532D] border-[#15803D]"
+                            : "bg-white text-slate-700 border-slate-300"
+                        }`}
+                      >
+                        <input
+                          id="booking-fulfillment-pickup"
+                          type="radio"
+                          name="booking-fulfillment"
+                          value="Pickup"
+                          checked={fulfillment === "Pickup"}
+                          onChange={() => {
+                            setFulfillment("Pickup");
+                            setDeliveryVillage("");
+                          }}
+                          className="accent-[#15803D]"
+                        />
+                        <span>
+                          Pickup <span lang="ta">/ நேரில்</span>
+                        </span>
+                      </label>
+                      <label
+                        htmlFor="booking-fulfillment-delivery"
+                        className={`flex items-center gap-2 py-2 px-3 rounded-lg text-xs font-semibold border cursor-pointer ${
+                          fulfillment === "Delivery"
+                            ? "bg-[#DCFCE7] text-[#14532D] border-[#15803D]"
+                            : "bg-white text-slate-700 border-slate-300"
+                        }`}
+                      >
+                        <input
+                          id="booking-fulfillment-delivery"
+                          type="radio"
+                          name="booking-fulfillment"
+                          value="Delivery"
+                          checked={fulfillment === "Delivery"}
+                          onChange={() => setFulfillment("Delivery")}
+                          className="accent-[#15803D]"
+                        />
+                        <span>
+                          Delivery <span lang="ta">/ டெலிவரி</span>
+                        </span>
+                      </label>
+                    </div>
+                  </fieldset>
+
+                  {fulfillment === "Delivery" && (
+                    <div>
+                      <label
+                        htmlFor="booking-delivery-village"
+                        className="block text-xs font-medium text-slate-700 mb-1"
+                      >
+                        Delivery Village <span lang="ta">/ டெலிவரி கிராமம்</span>
+                      </label>
+                      <input
+                        id="booking-delivery-village"
+                        type="text"
+                        required
+                        value={deliveryVillage}
+                        onChange={(e) => setDeliveryVillage(e.target.value)}
+                        placeholder="e.g., Orathanadu"
+                        className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label
+                      htmlFor="booking-intended-use"
+                      className="block text-xs font-medium text-slate-700 mb-1"
+                    >
+                      Intended Use <span lang="ta">/ பயன்பாட்டு நோக்கம்</span>
+                    </label>
+                    <select
+                      id="booking-intended-use"
+                      value={intendedUse}
+                      onChange={(e) => setIntendedUse(e.target.value)}
+                      className="w-full px-3 py-2 text-xs bg-white border border-slate-300 rounded-lg"
+                    >
+                      <option value="Land preparation">Land preparation / நிலம் தயாரிப்பு</option>
+                      <option value="Sowing">Sowing / விதைப்பு</option>
+                      <option value="Irrigation">Irrigation / நீர்ப்பாசனம்</option>
+                      <option value="Spraying">Spraying / மருந்து தெளிப்பு</option>
+                      <option value="Harvesting">Harvesting / அறுவடை</option>
+                      <option value="Transport">Transport / போக்குவரத்து</option>
+                      <option value="Other">Other / பிற</option>
+                    </select>
+                  </div>
+
                   <div>
                     <label
                       htmlFor="booking-notes"
                       className="block text-xs font-medium text-slate-700 mb-1"
                     >
-                      Field Location & Crop Notes
+                      Field Location & Crop Notes <span lang="ta">/ நிலம் & பயிர் குறிப்புகள்</span>
                     </label>
                     <textarea
                       id="booking-notes"
@@ -551,6 +726,82 @@ export function EquipmentModal({
                     Simulated Demo Booking — No real payment is processed online.
                   </p>
                 </form>
+
+                {shouldShowAlternatives && (
+                  <section
+                    aria-live="polite"
+                    aria-labelledby="nearby-alternatives-heading"
+                    className="p-3.5 rounded-lg bg-white border border-amber-300 space-y-2.5"
+                  >
+                    <div>
+                      <h3
+                        id="nearby-alternatives-heading"
+                        className="text-xs font-semibold text-slate-900"
+                      >
+                        Similar equipment nearby{" "}
+                        <span lang="ta" className="text-[#15803D]">
+                          / அருகிலுள்ள ஒத்த இயந்திரங்கள்
+                        </span>
+                      </h3>
+                      <p className="text-[11px] text-slate-600 mt-0.5">
+                        Available on {bookingDate}{" "}
+                        <span lang="ta">/ {bookingDate} அன்று கிடைக்கும்</span>
+                      </p>
+                    </div>
+
+                    {loadingAlternatives ? (
+                      <p className="text-xs text-slate-600">
+                        Checking nearby alternatives... <span lang="ta">/ தேடுகிறது...</span>
+                      </p>
+                    ) : alternatives.length === 0 ? (
+                      <p className="text-xs text-slate-600">
+                        No nearby same-category alternatives are free on {bookingDate}.{" "}
+                        <span lang="ta">வேறு தேதியைத் தேர்ந்தெடுக்கவும்.</span>
+                      </p>
+                    ) : (
+                      <ul className="space-y-2">
+                        {alternatives.map((alt) => (
+                          <li key={alt.id}>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (onSelectEquipment) {
+                                  onSelectEquipment(alt.id);
+                                } else {
+                                  setBookingDate(alt.next_available_date);
+                                }
+                              }}
+                              className="w-full text-left p-2.5 rounded-lg border border-slate-200 hover:border-[#15803D] hover:bg-[#F8FAF5] focus-visible:outline-2 focus-visible:outline-[#14532D] transition-colors cursor-pointer space-y-1"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <div className="text-xs font-semibold text-slate-900 truncate">
+                                    {alt.name}
+                                  </div>
+                                  <div lang="ta" className="text-[11px] text-[#15803D] truncate">
+                                    {alt.tamil_name}
+                                  </div>
+                                </div>
+                                <span className="text-xs font-mono tabular-nums font-semibold text-[#14532D] shrink-0">
+                                  ₹{alt.price_per_hour}/hr
+                                </span>
+                              </div>
+                              <div className="text-[11px] text-slate-600 font-mono tabular-nums">
+                                {alt.distance_km} km · {alt.condition} · ₹{alt.price_per_day}/day
+                              </div>
+                              <div className="text-[11px] text-slate-700">
+                                Next free <span lang="ta">/ அடுத்த கிடைக்கும் தேதி</span>:{" "}
+                                <span className="font-mono tabular-nums font-medium">
+                                  {alt.next_available_date}
+                                </span>
+                              </div>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
               </div>
             </div>
           </div>

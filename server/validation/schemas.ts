@@ -76,13 +76,39 @@ export const availabilitySchema = z.object({
   unblock: z.boolean().optional(),
 });
 
-export const createBookingSchema = z.object({
-  equipment_id: z.coerce.number().int().positive(),
-  booking_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Booking date must be YYYY-MM-DD."),
-  duration_type: z.enum(["hours", "days"]),
-  duration_value: z.coerce.number().int().min(1).max(30),
-  notes: z.string().trim().max(500).optional(),
-});
+export const INTENDED_USE_OPTIONS = [
+  "Land preparation",
+  "Sowing",
+  "Irrigation",
+  "Spraying",
+  "Harvesting",
+  "Transport",
+  "Other",
+] as const;
+
+export const createBookingSchema = z
+  .object({
+    equipment_id: z.coerce.number().int().positive(),
+    booking_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Booking date must be YYYY-MM-DD."),
+    duration_type: z.enum(["hours", "days"]),
+    duration_value: z.coerce.number().int().min(1).max(30),
+    fulfillment: z.enum(["Pickup", "Delivery"]).default("Pickup"),
+    delivery_village: z.string().trim().max(120).optional(),
+    intended_use: z.enum(INTENDED_USE_OPTIONS).optional(),
+    notes: z.string().trim().max(500).optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (
+      data.fulfillment === "Delivery" &&
+      (!data.delivery_village || data.delivery_village.trim().length < 2)
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["delivery_village"],
+        message: "Delivery village is required when Delivery fulfillment is selected.",
+      });
+    }
+  });
 
 export const bookingStatusSchema = z.object({
   status: z.enum(["Pending", "Accepted", "Rejected", "Completed", "Cancelled"]),
@@ -157,6 +183,16 @@ export const ownerUserIdParamSchema = z.object({
 });
 
 const emptyToUndefined = (v: unknown) => (v === "" ? undefined : v);
+
+export const alternativesQuerySchema = z.object({
+  date: z.preprocess(
+    emptyToUndefined,
+    z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Date must be YYYY-MM-DD format.")
+      .optional()
+  ),
+});
 
 export const paginationQuerySchema = z.object({
   page: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(1000).default(1)),

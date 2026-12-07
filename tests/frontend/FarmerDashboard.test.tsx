@@ -116,4 +116,69 @@ describe("FarmerDashboard component", () => {
       )
     );
   });
+
+  it("reveals owner contact and Call link only when booking status is Accepted and passes axe checks", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((input) => {
+      const url = requestUrl(input);
+      if (url.includes("/api/bookings")) {
+        return jsonResponse({
+          bookings: [
+            {
+              id: 201,
+              equipment_id: 1,
+              equipment_name: "Kubota Harvester",
+              booking_date: "2028-04-10",
+              duration_type: "days",
+              duration_value: 1,
+              total_price: 5000,
+              status: "Pending",
+              owner_name: "Senthil Nathan",
+              owner_business: "Kaveri Agro Rentals",
+              owner_phone: null,
+            },
+            {
+              id: 202,
+              equipment_id: 2,
+              equipment_name: "Swaraj 744 Tractor",
+              booking_date: "2028-04-12",
+              duration_type: "hours",
+              duration_value: 4,
+              total_price: 2600,
+              status: "Accepted",
+              owner_name: "Senthil Nathan",
+              owner_business: "Kaveri Agro Rentals",
+              owner_phone: "+91 94431 22001",
+            },
+          ],
+        });
+      }
+      if (url.includes("/api/equipment")) {
+        return jsonResponse({ equipment: [] });
+      }
+      return jsonResponse({ ok: true });
+    });
+
+    const { container } = render(
+      <FarmerDashboard
+        user={demoFarmer}
+        onSelectEquipment={vi.fn()}
+        onNavigate={vi.fn()}
+        refreshSignal={0}
+        onUserUpdated={vi.fn()}
+      />
+    );
+
+    expect(
+      await screen.findByText("Contact shown after the owner accepts your request")
+    ).toBeInTheDocument();
+    expect(screen.getByText("Senthil Nathan")).toBeInTheDocument();
+    expect(screen.getByText(/Kaveri Agro Rentals/)).toBeInTheDocument();
+    expect(screen.getByText(/\+91 94431 22001/)).toBeInTheDocument();
+
+    const callLinks = screen.getAllByRole("link", { name: /Call Senthil Nathan/i });
+    expect(callLinks).toHaveLength(1);
+    expect(callLinks[0]).toHaveAttribute("href", "tel:+919443122001");
+
+    await expectNoAxeViolations(container);
+  });
 });

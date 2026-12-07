@@ -180,4 +180,56 @@ describe("Equipment Catalog, Filtering, Pagination, and Owner CRUD", () => {
       .set("Authorization", `Bearer ${owner1Token}`);
     expect(delRes.status).toBe(200);
   });
+
+  it("returns up to 4 same-category distance-sorted free alternatives on GET /api/equipment/:id/alternatives", async () => {
+    const badId = await request(app).get("/api/equipment/abc/alternatives?date=2028-07-10");
+    expect(badId.status).toBe(400);
+
+    const badDate = await request(app).get("/api/equipment/1/alternatives?date=invalid-date");
+    expect(badDate.status).toBe(400);
+
+    const missing = await request(app).get("/api/equipment/999999/alternatives?date=2028-07-10");
+    expect(missing.status).toBe(404);
+
+    const sourceDetail = bodyAs<{ equipment: { id: number; category_id: number } }>(
+      await request(app).get("/api/equipment/1")
+    );
+
+    const altRes = await request(app).get("/api/equipment/1/alternatives?date=2028-07-10");
+    expect(altRes.status).toBe(200);
+
+    const altBody = bodyAs<{
+      equipment_id: number;
+      date: string;
+      alternatives: Array<{
+        id: number;
+        category_id: number;
+        price_per_hour: number;
+        price_per_day: number;
+        condition: string;
+        distance_km: number;
+        next_available_date: string;
+        owner_phone?: string;
+      }>;
+    }>(altRes);
+
+    expect(altBody.equipment_id).toBe(1);
+    expect(altBody.date).toBe("2028-07-10");
+    expect(altBody.alternatives.length).toBeGreaterThan(0);
+    expect(altBody.alternatives.length).toBeLessThanOrEqual(4);
+
+    for (let i = 0; i < altBody.alternatives.length; i += 1) {
+      const item = altBody.alternatives[i];
+      expect(item.id).not.toBe(1);
+      expect(item.category_id).toBe(sourceDetail.equipment.category_id);
+      expect(item.price_per_hour).toBeGreaterThan(0);
+      expect(item.price_per_day).toBeGreaterThan(0);
+      expect(item.condition).toBeTruthy();
+      expect(item.next_available_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+      expect(item.owner_phone).toBeUndefined();
+      if (i > 0) {
+        expect(item.distance_km).toBeGreaterThanOrEqual(altBody.alternatives[i - 1].distance_km);
+      }
+    }
+  });
 });

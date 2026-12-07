@@ -10,6 +10,20 @@ export function getAuthToken(): string | null {
   return authToken;
 }
 
+export class ApiError extends Error {
+  public readonly status: number;
+  public readonly code?: string;
+  public readonly data?: unknown;
+
+  constructor(status: number, message: string, code?: string, data?: unknown) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.data = data;
+    Object.setPrototypeOf(this, ApiError.prototype);
+  }
+}
+
 export interface ApiFetchOptions extends RequestInit {
   dedupeKey?: string;
 }
@@ -41,7 +55,13 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
 
     const data: unknown = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
+      const payload = data as { error?: string; code?: string };
+      throw new ApiError(
+        res.status,
+        payload.error || `Request failed (${res.status})`,
+        payload.code,
+        data
+      );
     }
     return data as T;
   };

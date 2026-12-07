@@ -73,7 +73,28 @@ describe("AdminDashboard component", () => {
           ],
           equipment: [],
           users: [],
-          bookings: [],
+          bookings: [
+            {
+              id: 88,
+              equipment_id: 1,
+              farmer_id: 2,
+              owner_id: 3,
+              booking_date: "2028-06-01",
+              duration_type: "days",
+              duration_value: 1,
+              total_price: 3200,
+              fulfillment: "Delivery",
+              delivery_village: "Pattukkottai",
+              intended_use: "Harvesting",
+              notes: "",
+              status: "Accepted",
+              is_simulated: 1,
+              created_at: "2026-12-01",
+              equipment_name: "Kubota Harvester",
+              farmer_name: "Muthu",
+              owner_name: "Senthil",
+            },
+          ],
           category_breakdown: [{ name: "Harvesting", count: 4 }],
         });
       }
@@ -96,5 +117,9 @@ describe("AdminDashboard component", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: /Reported Listings/i }));
     expect(await screen.findByText(/Drone Sprayer X1/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("tab", { name: /Bookings/i }));
+    expect(await screen.findByText("Delivery (Pattukkottai)")).toBeInTheDocument();
+    expect(screen.getByText("Harvesting")).toBeInTheDocument();
   });
 });

@@ -11,11 +11,13 @@ import {
   updateEquipmentSchema,
   idParamSchema,
   equipmentQuerySchema,
+  alternativesQuerySchema,
 } from "../validation/schemas.ts";
 import {
   listCategoriesWithCounts,
   listEquipment,
   getEquipmentDetail,
+  getNearbyEquipmentAlternatives,
   createEquipmentListing,
   updateEquipmentListing,
   deleteEquipmentListing,
@@ -45,6 +47,18 @@ export function createEquipmentRouter(): Router {
     asyncHandler((_req: AuthenticatedRequest, res) => {
       const filters = res.locals.query as EquipmentListFilters;
       res.json(listEquipment(filters));
+    })
+  );
+
+  router.get(
+    "/equipment/:id/alternatives",
+    optionalAuth,
+    validateParams(idParamSchema),
+    validateQuery(alternativesQuerySchema),
+    asyncHandler((_req: AuthenticatedRequest, res) => {
+      const { id } = res.locals.params as { id: number };
+      const { date } = res.locals.query as { date?: string };
+      res.json(getNearbyEquipmentAlternatives(id, date));
     })
   );
 

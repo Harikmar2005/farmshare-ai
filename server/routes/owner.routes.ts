@@ -30,12 +30,15 @@ interface OwnerBookingRow {
   duration_type: "hours" | "days";
   duration_value: number;
   total_price: number;
+  fulfillment: "Pickup" | "Delivery";
+  delivery_village: string | null;
+  intended_use: string | null;
   notes: string;
   status: BookingStatus;
   created_at: string;
   equipment_name: string;
   farmer_name: string;
-  farmer_phone: string;
+  farmer_phone: string | null;
 }
 
 /**
@@ -61,7 +64,7 @@ export function createOwnerRouter(): Router {
         )
         .all(ownerId) as OwnerListingRow[];
 
-      const bookings = db
+      const rawBookings = db
         .prepare(
           `SELECT b.*, e.name AS equipment_name, u.full_name AS farmer_name, u.phone AS farmer_phone
            FROM bookings b
@@ -71,6 +74,13 @@ export function createOwnerRouter(): Router {
            ORDER BY b.created_at DESC, b.id DESC`
         )
         .all(ownerId) as OwnerBookingRow[];
+
+      const isAdmin = req.user!.role === "admin";
+      const bookings = rawBookings.map((b) => ({
+        ...b,
+        farmer_phone:
+          isAdmin || b.status === "Accepted" || b.status === "Completed" ? b.farmer_phone : null,
+      }));
 
       const totalEarnings = bookings
         .filter((b) => b.status === "Completed" || b.status === "Accepted")

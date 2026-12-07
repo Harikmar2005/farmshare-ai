@@ -115,6 +115,9 @@ export function initSchema(): void {
       duration_type TEXT NOT NULL CHECK (duration_type IN ('hours', 'days')),
       duration_value INTEGER NOT NULL CHECK (duration_value > 0),
       total_price REAL NOT NULL,
+      fulfillment TEXT NOT NULL DEFAULT 'Pickup' CHECK (fulfillment IN ('Pickup', 'Delivery')),
+      delivery_village TEXT,
+      intended_use TEXT,
       notes TEXT NOT NULL DEFAULT '',
       status TEXT NOT NULL DEFAULT 'Pending' CHECK (status IN ('Pending', 'Accepted', 'Rejected', 'Completed', 'Cancelled')),
       is_simulated INTEGER NOT NULL DEFAULT 1,
@@ -201,6 +204,17 @@ export function initSchema(): void {
   const userCols = db.prepare("PRAGMA table_info(users)").all() as Array<{ name: string }>;
   if (!userCols.some((c) => c.name === "token_version")) {
     db.exec("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1");
+  }
+
+  const bookingCols = db.prepare("PRAGMA table_info(bookings)").all() as Array<{ name: string }>;
+  if (!bookingCols.some((c) => c.name === "fulfillment")) {
+    db.exec("ALTER TABLE bookings ADD COLUMN fulfillment TEXT NOT NULL DEFAULT 'Pickup'");
+  }
+  if (!bookingCols.some((c) => c.name === "delivery_village")) {
+    db.exec("ALTER TABLE bookings ADD COLUMN delivery_village TEXT");
+  }
+  if (!bookingCols.some((c) => c.name === "intended_use")) {
+    db.exec("ALTER TABLE bookings ADD COLUMN intended_use TEXT");
   }
 }
 

@@ -146,6 +146,7 @@ export default function App() {
           setSelectedEquipmentId(null);
           setAuthModalOpen(true);
         }}
+        onSelectEquipment={(id) => setSelectedEquipmentId(id)}
         onBookingCreated={() => setRefreshSignal((s) => s + 1)}
       />
     </div>

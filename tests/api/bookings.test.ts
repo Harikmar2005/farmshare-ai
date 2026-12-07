@@ -72,7 +72,12 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
         duration_value: 1,
       });
     expect(conflictRes.status).toBe(409);
-    expect(bodyAs<BookingBody>(conflictRes).code).toBe("BOOKING_CONFLICT");
+    const conflictBody = bodyAs<BookingBody & { alternatives?: Array<{ id: number }> }>(
+      conflictRes
+    );
+    expect(conflictBody.code).toBe("BOOKING_CONFLICT");
+    expect(Array.isArray(conflictBody.alternatives)).toBe(true);
+    expect(conflictBody.alternatives!.every((a) => a.id !== targetEquipId)).toBe(true);
 
     const blockedDate = "2027-03-18";
     await request(app)
@@ -226,5 +231,68 @@ describe("Bookings Conflict Prevention, State Transitions, and Reviews", () => {
         details: "Diesel inclusion detail",
       });
     expect(repRes.status).toBe(201);
+  });
+
+  it("validates Delivery requires delivery_village and persists fulfillment + intended_use across booking lists", async () => {
+    const missingVillage = await request(app)
+      .post("/api/bookings")
+      .set("Authorization", `Bearer ${farmer1Token}`)
+      .send({
+        equipment_id: targetEquipId,
+        booking_date: "2027-10-12",
+        duration_type: "days",
+        duration_value: 1,
+        fulfillment: "Delivery",
+        intended_use: "Harvesting",
+      });
+    expect(missingVillage.status).toBe(400);
+    expect(bodyAs<BookingBody>(missingVillage).code).toBe("VALIDATION_ERROR");
+
+    const validDelivery = await request(app)
+      .post("/api/bookings")
+      .set("Authorization", `Bearer ${farmer1Token}`)
+      .send({
+        equipment_id: targetEquipId,
+        booking_date: "2027-10-15",
+        duration_type: "days",
+        duration_value: 1,
+        fulfillment: "Delivery",
+        delivery_village: "Pattukkottai",
+        intended_use: "Harvesting",
+        notes: "West canal road",
+      });
+    expect(validDelivery.status).toBe(201);
+    const createdId = bodyAs<BookingBody>(validDelivery).id;
+
+    const adminToken = getDemoUserToken("admin", 0);
+    const [farmerList, ownerOverview, adminOverview] = await Promise.all([
+      request(app).get("/api/bookings").set("Authorization", `Bearer ${farmer1Token}`),
+      request(app).get("/api/owner/overview").set("Authorization", `Bearer ${owner1Token}`),
+      request(app).get("/api/admin/overview").set("Authorization", `Bearer ${adminToken}`),
+    ]);
+
+    type ListBooking = {
+      id: number;
+      fulfillment: string;
+      delivery_village: string | null;
+      intended_use: string | null;
+    };
+
+    const fRow = bodyAs<{ bookings: ListBooking[] }>(farmerList).bookings.find(
+      (b) => b.id === createdId
+    );
+    const oRow = bodyAs<{ bookings: ListBooking[] }>(ownerOverview).bookings.find(
+      (b) => b.id === createdId
+    );
+    const aRow = bodyAs<{ bookings: ListBooking[] }>(adminOverview).bookings.find(
+      (b) => b.id === createdId
+    );
+
+    for (const row of [fRow, oRow, aRow]) {
+      expect(row).toBeDefined();
+      expect(row?.fulfillment).toBe("Delivery");
+      expect(row?.delivery_village).toBe("Pattukkottai");
+      expect(row?.intended_use).toBe("Harvesting");
+    }
   });
 });

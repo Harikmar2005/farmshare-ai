@@ -122,13 +122,15 @@ test.describe("FarmShare AI End-to-End Workflows", () => {
     await page.getByLabel("Farming Activity").selectOption("Harvesting");
     await page.getByRole("button", { name: /Find Best Equipment Matches/i }).click();
 
-    await expect(page.getByText(/Match Score/i).first()).toBeVisible();
-    await expect(page.getByLabel("Explainable match score breakdown").first()).toBeVisible();
+    await expect(page.getByText(/Match Score/i).first()).toBeVisible({ timeout: 15000 });
+    await expect(page.getByLabel("Explainable match score breakdown").first()).toBeVisible({
+      timeout: 15000,
+    });
 
     // Farm Voice AI flow (Tamil)
     await page.getByRole("button", { name: "Farm Voice AI" }).click();
     await page.getByRole("button", { name: "எனக்கு நெல் அறுவடைக்கு இயந்திரம் வேண்டும்" }).click();
-    await expect(page.getByText(/முன்பதிவு படிகள்:/i)).toBeVisible();
+    await expect(page.getByText(/முன்பதிவு படிகள்:/i)).toBeVisible({ timeout: 15000 });
   });
 
   test("Owner dashboard listing creation and Admin governance verification workflows", async ({

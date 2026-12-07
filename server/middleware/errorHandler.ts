@@ -5,12 +5,20 @@ export class AppError extends Error {
   public readonly statusCode: number;
   public readonly code: string;
   public readonly details?: unknown;
+  public readonly extra?: Record<string, unknown>;
 
-  constructor(statusCode: number, message: string, code = "APP_ERROR", details?: unknown) {
+  constructor(
+    statusCode: number,
+    message: string,
+    code = "APP_ERROR",
+    details?: unknown,
+    extra?: Record<string, unknown>
+  ) {
     super(message);
     this.statusCode = statusCode;
     this.code = code;
     this.details = details;
+    this.extra = extra;
     Object.setPrototypeOf(this, AppError.prototype);
   }
 }
@@ -106,6 +114,7 @@ export function errorHandler(
     res.status(err.statusCode).json({
       error: err.message,
       code: err.code,
+      ...(err.extra || {}),
       ...(err.details && process.env.NODE_ENV !== "production" ? { details: err.details } : {}),
     });
     return;
