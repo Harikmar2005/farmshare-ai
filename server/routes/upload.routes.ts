@@ -1,8 +1,9 @@
 import crypto from "crypto";
-import fs from "fs";
-import path from "path";
 import { Router } from "express";
+import fs from "fs";
 import multer from "multer";
+import path from "path";
+
 import { requireAuth, requireRole } from "../auth.ts";
 import { AppError } from "../middleware/errorHandler.ts";
 import { detectImageSignature, stripImageMetadata } from "../middleware/security.ts";
@@ -60,24 +61,28 @@ export function createUploadRouter(): Router {
         return;
       }
 
-      const rawBuffer = fs.readFileSync(resolved);
-      const detected = detectImageSignature(rawBuffer);
-      if (!detected) {
-        fs.unlinkSync(resolved);
-        next(
-          new AppError(
-            400,
-            "Uploaded file content does not match a valid JPEG, PNG, or WebP image.",
-            "INVALID_FILE_CONTENT"
-          )
-        );
-        return;
+      try {
+        const rawBuffer = fs.readFileSync(resolved);
+        const detected = detectImageSignature(rawBuffer);
+        if (!detected) {
+          fs.unlinkSync(resolved);
+          next(
+            new AppError(
+              400,
+              "Uploaded file content does not match a valid JPEG, PNG, or WebP image.",
+              "INVALID_FILE_CONTENT"
+            )
+          );
+          return;
+        }
+
+        const sanitizedBuffer = stripImageMetadata(rawBuffer, detected);
+        fs.writeFileSync(resolved, sanitizedBuffer);
+
+        res.status(201).json({ image_url: `/uploads/${req.file.filename}`, format: detected });
+      } catch (fsErr) {
+        next(fsErr);
       }
-
-      const sanitizedBuffer = stripImageMetadata(rawBuffer, detected);
-      fs.writeFileSync(resolved, sanitizedBuffer);
-
-      res.status(201).json({ image_url: `/uploads/${req.file.filename}`, format: detected });
     });
   });
 

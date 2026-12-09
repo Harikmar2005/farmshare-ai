@@ -1,8 +1,9 @@
-import { useState, type FormEvent } from "react";
 import { Upload } from "lucide-react";
+import { type FormEvent, useState } from "react";
+
+import { TAMIL_NADU_DISTRICTS } from "../../../shared/constants.ts";
 import { apiFetch } from "../../lib/api.ts";
 import type { EquipmentCategory } from "../../types.ts";
-import { TAMIL_NADU_DISTRICTS } from "./FarmerDashboard.tsx";
 
 const INPUT_CLS = "w-full px-3 py-2 text-sm border border-slate-300 rounded-lg";
 const DEFAULT_EQUIP_IMG = "/src/assets/images/equip_tractor_rotavator_1796303237658.webp";

@@ -1,8 +1,8 @@
 import type { UserAccount } from "../types.ts";
-import type { AppSection } from "./Navbar.tsx";
+import { AdminDashboard } from "./dashboard/AdminDashboard.tsx";
 import { FarmerDashboard } from "./dashboard/FarmerDashboard.tsx";
 import { OwnerDashboard } from "./dashboard/OwnerDashboard.tsx";
-import { AdminDashboard } from "./dashboard/AdminDashboard.tsx";
+import type { AppSection } from "./Navbar.tsx";
 
 /** Props for the role-routing dashboard wrapper component. */
 export interface RoleDashboardViewProps {
@@ -20,6 +20,7 @@ export interface RoleDashboardViewProps {
   onUserUpdated: (user: UserAccount) => void;
 }
 
+/** Routes authenticated users to Farmer, Equipment Owner, or Admin dashboards or shows sign-in prompt. */
 export function RoleDashboardView({
   user,
   onOpenAuth,

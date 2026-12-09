@@ -1,9 +1,10 @@
 import { Router } from "express";
 import { z } from "zod";
-import { recommendEquipment, getActivityPlan, processFarmVoiceQuery } from "../ai.ts";
+
+import { getActivityPlan, processFarmVoiceQuery, recommendEquipment } from "../ai.ts";
 import { asyncHandler, validateBody } from "../middleware/errorHandler.ts";
 import { createRateLimiter } from "../middleware/security.ts";
-import { aiMatchSchema, aiActivityPlanSchema, aiVoiceSchema } from "../validation/schemas.ts";
+import { aiActivityPlanSchema, aiMatchSchema, aiVoiceSchema } from "../validation/schemas.ts";
 
 const aiRateLimiter = createRateLimiter({
   windowMs: 60 * 1000,

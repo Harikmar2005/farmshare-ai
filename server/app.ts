@@ -1,14 +1,15 @@
-import express, { type Express } from "express";
 import compression from "compression";
+import express, { type Express } from "express";
 import path from "path";
-import { createApiRouter } from "./routes/index.ts";
+
+import { errorHandler } from "./middleware/errorHandler.ts";
+import { requestLoggerMiddleware } from "./middleware/requestLogger.ts";
 import {
+  corsMiddleware,
   helmetMiddleware,
   securityHeadersMiddleware,
-  corsMiddleware,
 } from "./middleware/security.ts";
-import { requestLoggerMiddleware } from "./middleware/requestLogger.ts";
-import { errorHandler } from "./middleware/errorHandler.ts";
+import { createApiRouter } from "./routes/index.ts";
 
 /**
  * Builds and configures the Express application with security headers, compression, logging, static uploads, and API routes.

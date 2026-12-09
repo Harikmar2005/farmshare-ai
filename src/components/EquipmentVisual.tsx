@@ -1,5 +1,5 @@
+import { Droplets, Package, Shield, Sprout, Tractor, Truck, Wheat, Wrench } from "lucide-react";
 import { useState } from "react";
-import { Tractor, Sprout, Droplets, Shield, Wheat, Package, Truck, Wrench } from "lucide-react";
 
 /** Props for rendering equipment photography with low-bandwidth SVG icon fallback. */
 export interface EquipmentVisualProps {
@@ -39,6 +39,7 @@ function CategoryGlyph({ slug }: { slug?: string }) {
   }
 }
 
+/** Renders equipment photography with automatic SVG glyph fallback and low-bandwidth mode support. */
 export function EquipmentVisual({
   imageUrl,
   imageKind,

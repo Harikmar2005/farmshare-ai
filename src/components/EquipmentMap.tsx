@@ -1,5 +1,6 @@
-import { useEffect, useRef } from "react";
 import L from "leaflet";
+import { useEffect, useRef } from "react";
+
 import type { EquipmentItem } from "../types.ts";
 
 /** Props for the interactive Leaflet OpenStreetMap discovery map. */
@@ -12,6 +13,7 @@ export interface EquipmentMapProps {
   onSwitchToList?: () => void;
 }
 
+/** Interactive Leaflet OpenStreetMap view plotting Tamil Nadu agricultural equipment markers. */
 export function EquipmentMap({ equipment, onSelectEquipment, onSwitchToList }: EquipmentMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);

@@ -1,11 +1,13 @@
 import "dotenv/config";
+
 import express from "express";
 import fs from "fs";
 import path from "path";
 import { createServer as createViteServer } from "vite";
+
+import { createApp } from "./server/app.ts";
 import { db, initSchema, optimizeDatabase } from "./server/db.ts";
 import { seedDatabase } from "./server/seed.ts";
-import { createApp } from "./server/app.ts";
 
 async function startServer() {
   initSchema();
@@ -50,14 +52,14 @@ async function startServer() {
   }
 
   const server = app.listen(PORT, "0.0.0.0", () => {
-    console.log(`FarmShare AI server running at http://0.0.0.0:${PORT}`);
+    process.stdout.write(`FarmShare AI server running at http://0.0.0.0:${PORT}\n`);
   });
 
   let shuttingDown = false;
   const shutdown = (signal: string) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.log(`Received ${signal}, shutting down FarmShare AI gracefully...`);
+    process.stdout.write(`Received ${signal}, shutting down FarmShare AI gracefully...\n`);
 
     const forceTimer = setTimeout(() => {
       console.error("Forced shutdown after timeout.");

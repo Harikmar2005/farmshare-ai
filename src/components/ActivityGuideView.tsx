@@ -1,6 +1,9 @@
+import { ArrowRight, ClipboardList } from "lucide-react";
 import { useState } from "react";
-import { ClipboardList, ArrowRight } from "lucide-react";
+
+import { TAMIL_NADU_DISTRICTS } from "../../shared/constants.ts";
 import { apiFetch } from "../lib/api.ts";
+import { formatInr } from "../lib/formatters.ts";
 import type { ActivityPlanStep } from "../types.ts";
 
 /** Props for the step-by-step farming activity mechanization planner. */
@@ -21,8 +24,8 @@ const ACTIVITIES = [
   "Weed removal",
 ];
 const CROPS = ["Paddy", "Sugarcane", "Groundnut", "Banana", "Coconut", "Turmeric"];
-const DISTRICTS = ["Thanjavur", "Trichy", "Madurai", "Coimbatore", "Salem", "Erode", "Chennai"];
 
+/** Interactive step-by-step agricultural machinery stage planner with rental cost estimation. */
 export function ActivityGuideView({
   defaultDistrict = "Thanjavur",
   onSelectEquipment,
@@ -150,7 +153,7 @@ export function ActivityGuideView({
               onChange={(e) => setDistrict(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
             >
-              {DISTRICTS.map((d) => (
+              {TAMIL_NADU_DISTRICTS.map((d) => (
                 <option key={d} value={d}>
                   {d}
                 </option>
@@ -191,10 +194,10 @@ export function ActivityGuideView({
               <div className="md:border-l border-slate-200 md:pl-6 flex flex-col justify-center">
                 <div className="text-xs text-slate-600">Estimated Required Budget</div>
                 <div className="text-2xl font-bold font-mono tabular-nums text-[#14532D] mt-0.5">
-                  ₹{plan.estimated_required_budget.toLocaleString("en-IN")}
+                  {formatInr(plan.estimated_required_budget)}
                 </div>
                 <div className="text-xs text-slate-600 font-mono tabular-nums mt-0.5">
-                  With optional stages: ₹{plan.estimated_full_budget.toLocaleString("en-IN")}
+                  With optional stages: {formatInr(plan.estimated_full_budget)}
                 </div>
               </div>
             </div>
@@ -218,7 +221,7 @@ export function ActivityGuideView({
                     <div className="text-right">
                       <div className="text-xs text-slate-600">Stage Estimate</div>
                       <div className="text-base font-bold font-mono tabular-nums text-slate-900">
-                        ₹{step.estimated_cost.toLocaleString("en-IN")}
+                        {formatInr(step.estimated_cost)}
                       </div>
                     </div>
                   </div>

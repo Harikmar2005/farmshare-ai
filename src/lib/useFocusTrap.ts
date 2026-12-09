@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 
 const FOCUSABLE_SELECTOR = [
   "a[href]",
@@ -15,6 +15,7 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   );
 }
 
+/** Traps Tab focus inside open dialogs, closes on Escape, and restores focus to the trigger element. */
 export function useFocusTrap(
   isOpen: boolean,
   containerRef: RefObject<HTMLElement | null>,

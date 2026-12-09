@@ -1,7 +1,10 @@
-import crypto from "crypto";
 import bcrypt from "bcryptjs";
+import crypto from "crypto";
+import type { NextFunction, Request, Response } from "express";
 import jwt from "jsonwebtoken";
-import type { Request, Response, NextFunction } from "express";
+import { z } from "zod";
+
+import { USER_ROLES } from "../shared/constants.ts";
 import { db } from "./db.ts";
 import { AppError } from "./middleware/errorHandler.ts";
 
@@ -58,16 +61,22 @@ export function signToken(user: JwtUserPayload): string {
   return jwt.sign(user, getJwtSecret(), { expiresIn: "1d" });
 }
 
+const jwtPayloadSchema = z.object({
+  id: z.number().int().positive(),
+  email: z.string().email(),
+  role: z.enum(USER_ROLES),
+  full_name: z.string(),
+  token_version: z.number().int().nonnegative(),
+});
+
 /**
  * Verifies a JWT signature and returns the decoded user payload or null if invalid.
  */
 export function verifyToken(token: string): JwtUserPayload | null {
   try {
     const decoded = jwt.verify(token, getJwtSecret());
-    if (typeof decoded === "object" && decoded !== null && "id" in decoded && "role" in decoded) {
-      return decoded as JwtUserPayload;
-    }
-    return null;
+    const parsed = jwtPayloadSchema.safeParse(decoded);
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }

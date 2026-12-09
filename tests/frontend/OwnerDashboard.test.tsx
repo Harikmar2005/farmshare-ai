@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
 import { OwnerDashboard } from "../../src/components/dashboard/OwnerDashboard.tsx";
 import type { UserAccount } from "../../src/types.ts";
 import { expectNoAxeViolations } from "./axeHelper.ts";

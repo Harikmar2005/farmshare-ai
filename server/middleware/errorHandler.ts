@@ -1,5 +1,11 @@
-import type { Request, Response, NextFunction, RequestHandler } from "express";
+import type { NextFunction, Request, RequestHandler, Response } from "express";
 import { ZodError, type ZodSchema } from "zod";
+
+export interface AppErrorOptions {
+  code?: string;
+  details?: unknown;
+  extra?: Record<string, unknown>;
+}
 
 export class AppError extends Error {
   public readonly statusCode: number;
@@ -10,15 +16,19 @@ export class AppError extends Error {
   constructor(
     statusCode: number,
     message: string,
-    code = "APP_ERROR",
-    details?: unknown,
-    extra?: Record<string, unknown>
+    codeOrOptions: string | AppErrorOptions = "APP_ERROR",
+    details?: unknown
   ) {
     super(message);
     this.statusCode = statusCode;
-    this.code = code;
-    this.details = details;
-    this.extra = extra;
+    if (typeof codeOrOptions === "string") {
+      this.code = codeOrOptions;
+      this.details = details;
+    } else {
+      this.code = codeOrOptions.code ?? "APP_ERROR";
+      this.details = codeOrOptions.details;
+      this.extra = codeOrOptions.extra;
+    }
     Object.setPrototypeOf(this, AppError.prototype);
   }
 }

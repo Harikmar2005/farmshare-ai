@@ -1,5 +1,6 @@
-import { memo } from "react";
 import { MapPin, Star } from "lucide-react";
+import { memo } from "react";
+
 import type { EquipmentItem } from "../types.ts";
 import { EquipmentVisual } from "./EquipmentVisual.tsx";
 

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
 import { AuthModal } from "../../src/components/AuthModal.tsx";
 import { expectNoAxeViolations } from "./axeHelper.ts";
 import { jsonResponse } from "./fetchHelper.ts";

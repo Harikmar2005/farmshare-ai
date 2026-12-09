@@ -1,15 +1,12 @@
 import { db } from "../db.ts";
 import { AppError } from "../middleware/errorHandler.ts";
-import { getNearbyEquipmentAlternatives } from "./equipmentService.ts";
 import type { BookingStatus } from "../types.ts";
-
-const VALID_TRANSITIONS: Record<BookingStatus, BookingStatus[]> = {
-  Pending: ["Accepted", "Rejected", "Cancelled"],
-  Accepted: ["Completed", "Cancelled"],
-  Rejected: [],
-  Completed: [],
-  Cancelled: [],
-};
+import {
+  type RawBookingContactRow,
+  sanitizeBookingPhones,
+  VALID_BOOKING_TRANSITIONS,
+} from "./bookingHelpers.ts";
+import { getNearbyEquipmentAlternatives } from "./equipmentService.ts";
 
 export interface CreateBookingInput {
   equipment_id: number;
@@ -22,42 +19,7 @@ export interface CreateBookingInput {
   notes?: string;
 }
 
-interface RawBookingContactRow {
-  farmer_id: number;
-  owner_id: number;
-  status: BookingStatus;
-  raw_farmer_phone?: string | null;
-  raw_owner_phone?: string | null;
-  [key: string]: unknown;
-}
-
-function sanitizeBookingPhones<T extends RawBookingContactRow>(
-  row: T,
-  user: { id: number; role: "farmer" | "owner" | "admin" }
-) {
-  const { raw_farmer_phone, raw_owner_phone, ...rest } = row;
-  const isAcceptedOrCompleted = row.status === "Accepted" || row.status === "Completed";
-
-  if (user.role === "admin") {
-    return {
-      ...rest,
-      owner_phone: raw_owner_phone ?? null,
-      farmer_phone: raw_farmer_phone ?? null,
-    };
-  }
-
-  return {
-    ...rest,
-    owner_phone:
-      row.farmer_id === user.id && isAcceptedOrCompleted ? (raw_owner_phone ?? null) : null,
-    farmer_phone:
-      row.owner_id === user.id && isAcceptedOrCompleted ? (raw_farmer_phone ?? null) : null,
-  };
-}
-
-/**
- * Lists paginated bookings scoped to the requesting farmer, owner, or admin.
- */
+/** Lists paginated bookings scoped to the requesting farmer, owner, or admin. */
 export function listBookingsForUser(
   user: { id: number; role: "farmer" | "owner" | "admin" },
   page: number,
@@ -98,10 +60,8 @@ export function listBookingsForUser(
     )
     .all(...params, limit, offset) as RawBookingContactRow[];
 
-  const bookings = rows.map((row) => sanitizeBookingPhones(row, user));
-
   return {
-    bookings,
+    bookings: rows.map((row) => sanitizeBookingPhones(row, user)),
     pagination: {
       page,
       limit,
@@ -111,9 +71,7 @@ export function listBookingsForUser(
   };
 }
 
-/**
- * Retrieves a single booking after verifying the caller is farmer, owner, or admin.
- */
+/** Retrieves a single booking after verifying the caller is farmer, owner, or admin. */
 export function getBookingById(
   bookingId: number,
   user: { id: number; role: "farmer" | "owner" | "admin" }
@@ -137,7 +95,6 @@ export function getBookingById(
   if (!booking) {
     throw new AppError(404, "Booking not found.", "BOOKING_NOT_FOUND");
   }
-
   if (user.role !== "admin" && booking.farmer_id !== user.id && booking.owner_id !== user.id) {
     throw new AppError(403, "You are not authorized to view this booking.", "FORBIDDEN");
   }
@@ -145,9 +102,7 @@ export function getBookingById(
   return sanitizeBookingPhones(booking, user);
 }
 
-/**
- * Creates a simulated booking inside an atomic transaction that prevents date conflicts.
- */
+/** Creates a simulated booking inside an atomic transaction that prevents date conflicts. */
 export function createBooking(
   farmer: { id: number; full_name: string },
   input: CreateBookingInput
@@ -177,19 +132,15 @@ export function createBooking(
   }
   if (!equip.is_available) {
     const { alternatives } = getNearbyEquipmentAlternatives(equip.id, input.booking_date);
-    throw new AppError(
-      409,
-      "This equipment is currently paused by its owner.",
-      "EQUIPMENT_PAUSED",
-      undefined,
-      { alternatives }
-    );
+    throw new AppError(409, "This equipment is currently paused by its owner.", {
+      code: "EQUIPMENT_PAUSED",
+      extra: { alternatives },
+    });
   }
 
-  type BookingTxOutcome =
-    { ok: true; id: number; total_price: number } | { ok: false; conflict: string };
+  type TxOutcome = { ok: true; id: number; total_price: number } | { ok: false; conflict: string };
 
-  const createBookingTx = db.transaction((): BookingTxOutcome => {
+  const createBookingTx = db.transaction((): TxOutcome => {
     const blocked = db
       .prepare(
         "SELECT reason FROM equipment_availability WHERE equipment_id = ? AND blocked_date = ?"
@@ -219,7 +170,6 @@ export function createBooking(
       input.duration_type === "hours"
         ? Math.round(equip.price_per_hour * input.duration_value)
         : Math.round(equip.price_per_day * input.duration_value);
-
     const fulfillment = input.fulfillment === "Delivery" ? "Delivery" : "Pickup";
     const deliveryVillage =
       fulfillment === "Delivery" ? input.delivery_village?.trim() || null : null;
@@ -247,8 +197,7 @@ export function createBooking(
       );
 
     db.prepare(
-      `INSERT INTO notifications (user_id, title, message, type)
-       VALUES (?, 'New Booking Request', ?, 'booking')`
+      `INSERT INTO notifications (user_id, title, message, type) VALUES (?, 'New Booking Request', ?, 'booking')`
     ).run(
       equip.owner_id,
       `${farmer.full_name} requested ${equip.name} for ${input.booking_date} (${input.duration_value} ${input.duration_type}).`
@@ -260,7 +209,10 @@ export function createBooking(
   const outcome = createBookingTx();
   if (!outcome.ok) {
     const { alternatives } = getNearbyEquipmentAlternatives(equip.id, input.booking_date);
-    throw new AppError(409, outcome.conflict, "BOOKING_CONFLICT", undefined, { alternatives });
+    throw new AppError(409, outcome.conflict, {
+      code: "BOOKING_CONFLICT",
+      extra: { alternatives },
+    });
   }
 
   return {
@@ -275,9 +227,7 @@ export function createBooking(
   };
 }
 
-/**
- * Transitions a booking's workflow status while enforcing role permissions and state rules.
- */
+/** Transitions a booking's workflow status while enforcing role permissions and state rules. */
 export function updateBookingStatus(
   bookingId: number,
   actor: { id: number; role: "farmer" | "owner" | "admin" },
@@ -301,9 +251,7 @@ export function updateBookingStatus(
       }
     | undefined;
 
-  if (!booking) {
-    throw new AppError(404, "Booking not found.", "BOOKING_NOT_FOUND");
-  }
+  if (!booking) throw new AppError(404, "Booking not found.", "BOOKING_NOT_FOUND");
 
   const isOwner = actor.role === "owner" && booking.owner_id === actor.id;
   const isFarmer = actor.role === "farmer" && booking.farmer_id === actor.id;
@@ -312,7 +260,6 @@ export function updateBookingStatus(
   if (!isOwner && !isFarmer && !isAdmin) {
     throw new AppError(403, "You are not authorized to modify this booking.", "FORBIDDEN");
   }
-
   if (isFarmer && status !== "Cancelled") {
     throw new AppError(403, "Farmers can only cancel their own bookings.", "FORBIDDEN");
   }
@@ -320,7 +267,7 @@ export function updateBookingStatus(
     throw new AppError(403, "Owners can only accept, reject, or complete bookings.", "FORBIDDEN");
   }
 
-  const allowedNext = VALID_TRANSITIONS[booking.status] || [];
+  const allowedNext = VALID_BOOKING_TRANSITIONS[booking.status] || [];
   if (!allowedNext.includes(status)) {
     throw new AppError(
       409,

@@ -1,8 +1,9 @@
 import { beforeAll } from "vitest";
-import { initSchema, db } from "../../server/db.ts";
-import { seedDatabase } from "../../server/seed.ts";
-import { signToken } from "../../server/auth.ts";
+
 import { createApp } from "../../server/app.ts";
+import { signToken } from "../../server/auth.ts";
+import { db, initSchema } from "../../server/db.ts";
+import { seedDatabase } from "../../server/seed.ts";
 
 let seedPromise: Promise<void> | null = null;
 

@@ -1,5 +1,15 @@
 import { z } from "zod";
 
+import {
+  BOOKING_STATUSES,
+  EQUIPMENT_CONDITIONS,
+  EQUIPMENT_STATUSES,
+  FULFILLMENT_OPTIONS,
+  INTENDED_USE_OPTIONS,
+} from "../../shared/constants.ts";
+
+export { INTENDED_USE_OPTIONS };
+
 export const strongPasswordSchema = z
   .string()
   .min(8, "Password must be at least 8 characters long.")
@@ -52,7 +62,7 @@ export const createEquipmentSchema = z.object({
   village: z.string().trim().max(120).optional(),
   town: z.string().trim().max(120).optional(),
   district: z.string().trim().min(2).max(80),
-  condition: z.enum(["Excellent", "Good", "Fair"]).default("Excellent"),
+  condition: z.enum(EQUIPMENT_CONDITIONS).default("Excellent"),
   specifications: z.record(z.string(), z.string()).optional(),
   suitable_crops: z.array(z.string().trim().max(60)).max(20).optional(),
   suitable_activities: z.array(z.string().trim().max(80)).max(20).optional(),
@@ -63,7 +73,7 @@ export const updateEquipmentSchema = z.object({
   description: z.string().trim().min(10).max(2000).optional(),
   price_per_hour: z.coerce.number().min(50).max(50000).optional(),
   price_per_day: z.coerce.number().min(200).max(250000).optional(),
-  condition: z.enum(["Excellent", "Good", "Fair"]).optional(),
+  condition: z.enum(EQUIPMENT_CONDITIONS).optional(),
   is_available: z.boolean().optional(),
   district: z.string().trim().min(2).max(80).optional(),
   town: z.string().trim().max(120).optional(),
@@ -76,23 +86,13 @@ export const availabilitySchema = z.object({
   unblock: z.boolean().optional(),
 });
 
-export const INTENDED_USE_OPTIONS = [
-  "Land preparation",
-  "Sowing",
-  "Irrigation",
-  "Spraying",
-  "Harvesting",
-  "Transport",
-  "Other",
-] as const;
-
 export const createBookingSchema = z
   .object({
     equipment_id: z.coerce.number().int().positive(),
     booking_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Booking date must be YYYY-MM-DD."),
     duration_type: z.enum(["hours", "days"]),
     duration_value: z.coerce.number().int().min(1).max(30),
-    fulfillment: z.enum(["Pickup", "Delivery"]).default("Pickup"),
+    fulfillment: z.enum(FULFILLMENT_OPTIONS).default("Pickup"),
     delivery_village: z.string().trim().max(120).optional(),
     intended_use: z.enum(INTENDED_USE_OPTIONS).optional(),
     notes: z.string().trim().max(500).optional(),
@@ -111,7 +111,7 @@ export const createBookingSchema = z
   });
 
 export const bookingStatusSchema = z.object({
-  status: z.enum(["Pending", "Accepted", "Rejected", "Completed", "Cancelled"]),
+  status: z.enum(BOOKING_STATUSES),
 });
 
 export const reviewSchema = z.object({
@@ -140,7 +140,7 @@ export const adminUserStatusSchema = z.object({
 });
 
 export const adminEquipmentStatusSchema = z.object({
-  status: z.enum(["active", "paused", "flagged"]),
+  status: z.enum(EQUIPMENT_STATUSES),
 });
 
 export const aiMatchSchema = z.object({

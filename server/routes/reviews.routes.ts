@@ -1,8 +1,9 @@
 import { Router } from "express";
-import { requireAuth, requireRole, type AuthenticatedRequest } from "../auth.ts";
+
+import { type AuthenticatedRequest, requireAuth, requireRole } from "../auth.ts";
 import { asyncHandler, validateBody } from "../middleware/errorHandler.ts";
-import { reviewSchema, reportSchema } from "../validation/schemas.ts";
-import { createReview, createEquipmentReport } from "../services/equipmentService.ts";
+import { createEquipmentReport, createReview } from "../services/equipmentService.ts";
+import { reportSchema, reviewSchema } from "../validation/schemas.ts";
 
 /**
  * Creates the Express router handling equipment reviews and listing moderation reports.

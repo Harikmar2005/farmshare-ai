@@ -1,30 +1,31 @@
 import { Router } from "express";
-import { requireAuth, type AuthenticatedRequest } from "../auth.ts";
+
+import { type AuthenticatedRequest, requireAuth } from "../auth.ts";
 import { AppError, asyncHandler, validateBody } from "../middleware/errorHandler.ts";
 import { createRateLimiter } from "../middleware/security.ts";
 import {
-  registerSchema,
-  loginSchema,
-  demoLoginSchema,
-  updateProfileSchema,
-  changePasswordSchema,
-} from "../validation/schemas.ts";
-import {
   buildUserResponse,
-  listDemoAccounts,
-  registerUser,
-  loginWithPassword,
-  loginDemoAccount,
-  revokeAllTokens,
   changeUserPassword,
-  updateUserProfile,
-  isDemoLoginEnabled,
   isDemoAdminEnabled,
-  type RegisterInput,
+  isDemoLoginEnabled,
+  listDemoAccounts,
+  loginDemoAccount,
+  loginWithPassword,
   type ProfileUpdateInput,
+  type RegisterInput,
+  registerUser,
+  revokeAllTokens,
+  updateUserProfile,
 } from "../services/authService.ts";
+import {
+  changePasswordSchema,
+  demoLoginSchema,
+  loginSchema,
+  registerSchema,
+  updateProfileSchema,
+} from "../validation/schemas.ts";
 
-export { buildUserResponse, isDemoLoginEnabled, isDemoAdminEnabled };
+export { buildUserResponse, isDemoAdminEnabled, isDemoLoginEnabled };
 
 const authRateLimiter = createRateLimiter({
   windowMs: 60 * 1000,
@@ -38,8 +39,10 @@ const loginRateLimiter = createRateLimiter({
   keyPrefix: "auth-login",
   keyGenerator: (req) => {
     const ip = req.ip || req.socket.remoteAddress || "unknown";
-    const body = req.body as { email?: unknown } | undefined;
-    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const body: unknown = req.body;
+    const rawEmail =
+      typeof body === "object" && body !== null && "email" in body ? body.email : undefined;
+    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
     return `${ip}:${email}`;
   },
 });

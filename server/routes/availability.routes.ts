@@ -1,8 +1,9 @@
 import { Router } from "express";
-import { requireAuth, requireRole, type AuthenticatedRequest } from "../auth.ts";
+
+import { type AuthenticatedRequest, requireAuth, requireRole } from "../auth.ts";
 import { asyncHandler, validateBody, validateParams } from "../middleware/errorHandler.ts";
-import { availabilitySchema, idParamSchema } from "../validation/schemas.ts";
 import { updateEquipmentAvailability } from "../services/equipmentService.ts";
+import { availabilitySchema, idParamSchema } from "../validation/schemas.ts";
 
 /**
  * Creates the Express router handling equipment calendar availability blocking.

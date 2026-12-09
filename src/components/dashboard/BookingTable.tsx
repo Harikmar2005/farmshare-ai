@@ -1,5 +1,8 @@
 import { Check, X as XIcon } from "lucide-react";
+
+import { formatInr } from "../../lib/formatters.ts";
 import type { BookingRecord } from "../../types.ts";
+import { StatusPill } from "../ui/StatusPill.tsx";
 
 /** Props for the read-only booking history table. */
 export interface BookingTableProps {
@@ -9,6 +12,7 @@ export interface BookingTableProps {
   showOwner?: boolean;
 }
 
+/** Read-only booking table displaying machine, farmer/owner, fulfillment, and status pill. */
 export function BookingTable({ bookings, showOwner = true }: BookingTableProps) {
   if (bookings.length === 0) {
     return (
@@ -45,9 +49,11 @@ export function BookingTable({ bookings, showOwner = true }: BookingTableProps) 
             </td>
             <td className="py-3 pr-4 text-slate-700">{b.intended_use || "—"}</td>
             <td className="py-3 pr-4 text-right font-mono tabular-nums">
-              ₹{b.total_price.toLocaleString("en-IN")}
+              {formatInr(b.total_price)}
             </td>
-            <td className="py-3 text-right font-medium">{b.status}</td>
+            <td className="py-3 text-right">
+              <StatusPill status={b.status} />
+            </td>
           </tr>
         ))}
       </tbody>
@@ -63,6 +69,7 @@ export interface OwnerBookingListProps {
   onDecision: (bookingId: number, status: "Accepted" | "Rejected" | "Completed") => void;
 }
 
+/** Interactive owner booking request list with Accept, Reject, and Complete workflow actions. */
 export function OwnerBookingList({ bookings, onDecision }: OwnerBookingListProps) {
   if (bookings.length === 0) {
     return <p className="text-xs text-slate-600">No booking requests yet.</p>;
@@ -77,8 +84,7 @@ export function OwnerBookingList({ bookings, onDecision }: OwnerBookingListProps
             <div className="text-xs text-slate-600">
               Farmer: {b.farmer_name} ·{" "}
               <span className="font-mono tabular-nums">
-                {b.booking_date} · {b.duration_value} {b.duration_type} · ₹
-                {b.total_price.toLocaleString("en-IN")}
+                {b.booking_date} · {b.duration_value} {b.duration_type} · {formatInr(b.total_price)}
               </span>
             </div>
             <div className="text-xs text-slate-600 mt-0.5">
@@ -89,7 +95,7 @@ export function OwnerBookingList({ bookings, onDecision }: OwnerBookingListProps
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-medium text-slate-600">{b.status}</span>
+            <StatusPill status={b.status} />
             {b.status === "Pending" && (
               <>
                 <button

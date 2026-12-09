@@ -1,12 +1,14 @@
-import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
+import { useEffect, useState } from "react";
+
 import { apiFetch } from "../../lib/api.ts";
+import { formatInr } from "../../lib/formatters.ts";
 import type { BookingRecord, EquipmentCategory, EquipmentItem, UserAccount } from "../../types.ts";
-import { StatCard } from "./StatCard.tsx";
 import { OwnerBookingList } from "./BookingTable.tsx";
 import { OwnerEquipmentForm } from "./OwnerEquipmentForm.tsx";
 import { OwnerFleetTable } from "./OwnerFleetTable.tsx";
 import { OwnerRevenueChart } from "./OwnerRevenueChart.tsx";
+import { StatCard } from "./StatCard.tsx";
 
 /** Props for the equipment owner management dashboard. */
 export interface OwnerDashboardProps {
@@ -182,7 +184,7 @@ export function OwnerDashboard({ user, refreshSignal }: OwnerDashboardProps) {
         <StatCard label="Confirmed Bookings" value={data.stats.confirmed_bookings} />
         <StatCard
           label="Rental Earnings"
-          value={`₹${data.stats.total_earnings.toLocaleString("en-IN")}`}
+          value={formatInr(data.stats.total_earnings)}
           valueClassName="text-[#14532D]"
           className="col-span-2 lg:col-span-1"
         />

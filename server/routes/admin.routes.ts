@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { requireAuth, requireRole, type AuthenticatedRequest } from "../auth.ts";
+
+import { type AuthenticatedRequest, requireAuth, requireRole } from "../auth.ts";
 import {
   asyncHandler,
   validateBody,
@@ -14,13 +15,13 @@ import {
   setUserActiveStatus,
 } from "../services/adminService.ts";
 import {
-  adminVerificationSchema,
+  adminEquipmentStatusSchema,
+  adminOverviewQuerySchema,
   adminReportSchema,
   adminUserStatusSchema,
-  adminEquipmentStatusSchema,
+  adminVerificationSchema,
   idParamSchema,
   ownerUserIdParamSchema,
-  adminOverviewQuerySchema,
 } from "../validation/schemas.ts";
 
 /**

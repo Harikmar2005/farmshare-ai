@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { requireAuth, requireRole, optionalAuth, type AuthenticatedRequest } from "../auth.ts";
+
+import { type AuthenticatedRequest, optionalAuth, requireAuth, requireRole } from "../auth.ts";
 import {
   asyncHandler,
   validateBody,
@@ -7,24 +8,24 @@ import {
   validateQuery,
 } from "../middleware/errorHandler.ts";
 import {
-  createEquipmentSchema,
-  updateEquipmentSchema,
-  idParamSchema,
-  equipmentQuerySchema,
-  alternativesQuerySchema,
-} from "../validation/schemas.ts";
-import {
-  listCategoriesWithCounts,
-  listEquipment,
-  getEquipmentDetail,
-  getNearbyEquipmentAlternatives,
+  type CreateEquipmentInput,
   createEquipmentListing,
-  updateEquipmentListing,
   deleteEquipmentListing,
   type EquipmentListFilters,
-  type CreateEquipmentInput,
+  getEquipmentDetail,
+  getNearbyEquipmentAlternatives,
+  listCategoriesWithCounts,
+  listEquipment,
   type UpdateEquipmentInput,
+  updateEquipmentListing,
 } from "../services/equipmentService.ts";
+import {
+  alternativesQuerySchema,
+  createEquipmentSchema,
+  equipmentQuerySchema,
+  idParamSchema,
+  updateEquipmentSchema,
+} from "../validation/schemas.ts";
 
 /**
  * Creates the Express router for equipment discovery and CRUD endpoints.

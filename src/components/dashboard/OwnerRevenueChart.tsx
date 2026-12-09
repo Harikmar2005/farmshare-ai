@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from "recharts";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+
+import { formatInr } from "../../lib/formatters.ts";
 
 /** Props for the owner monthly rental revenue chart panel. */
 export interface OwnerRevenueChartProps {
@@ -16,7 +18,7 @@ export function OwnerRevenueChart({ series }: OwnerRevenueChartProps) {
 
   const summaryText =
     series.length > 0
-      ? `Monthly rental revenue chart showing ${series.map((s) => `${s.month}: ₹${s.revenue.toLocaleString("en-IN")} across ${s.rentals} rentals`).join("; ")}.`
+      ? `Monthly rental revenue chart showing ${series.map((s) => `${s.month}: ${formatInr(s.revenue)} across ${s.rentals} rentals`).join("; ")}.`
       : "No monthly rental revenue data available yet.";
 
   return (
@@ -73,7 +75,7 @@ export function OwnerRevenueChart({ series }: OwnerRevenueChartProps) {
                   <td className="py-1.5 pr-4 font-medium text-slate-900">{row.month}</td>
                   <td className="py-1.5 pr-4 text-right font-mono tabular-nums">{row.rentals}</td>
                   <td className="py-1.5 text-right font-mono tabular-nums">
-                    ₹{row.revenue.toLocaleString("en-IN")}
+                    {formatInr(row.revenue)}
                   </td>
                 </tr>
               ))}

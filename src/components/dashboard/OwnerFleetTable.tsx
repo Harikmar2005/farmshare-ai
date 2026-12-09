@@ -1,5 +1,7 @@
-import { useState, type FormEvent } from "react";
 import { Calendar, Trash2 } from "lucide-react";
+import { type FormEvent, useState } from "react";
+
+import { getTomorrowIso } from "../../lib/formatters.ts";
 import type { EquipmentItem } from "../../types.ts";
 
 /** Props for the owner equipment fleet management table. */
@@ -24,9 +26,7 @@ export function OwnerFleetTable({
   onBlockDate,
 }: OwnerFleetTableProps) {
   const [blockEquipId, setBlockEquipId] = useState<number | null>(null);
-  const [blockDate, setBlockDate] = useState(() =>
-    new Date(Date.now() + 86400000).toISOString().slice(0, 10)
-  );
+  const [blockDate, setBlockDate] = useState(() => getTomorrowIso());
 
   const handleSubmitBlock = async (e: FormEvent) => {
     e.preventDefault();

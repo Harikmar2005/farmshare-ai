@@ -4,7 +4,7 @@ export default defineConfig({
   test: {
     globalSetup: ["./tests/globalSetup.ts"],
     setupFiles: ["./tests/setup.ts"],
-    include: ["tests/api/**/*.test.ts", "tests/frontend/**/*.test.tsx"],
+    include: ["tests/api/**/*.test.ts", "tests/frontend/**/*.test.{ts,tsx}"],
     environment: "node",
     testTimeout: 15000,
     coverage: {

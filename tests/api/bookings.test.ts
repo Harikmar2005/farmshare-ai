@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeAll } from "vitest";
 import request from "supertest";
-import { bodyAs, getTestApp, getDemoUserId, getDemoUserToken } from "./testApp.ts";
+import { beforeAll, describe, expect, it } from "vitest";
+
+import { bodyAs, getDemoUserId, getDemoUserToken, getTestApp } from "./testApp.ts";
 
 interface BookingBody {
   id: number;

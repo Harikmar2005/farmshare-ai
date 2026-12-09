@@ -1,4 +1,24 @@
-export type UserRole = "farmer" | "owner" | "admin";
+import type {
+  BookingFulfillment,
+  BookingStatus,
+  EquipmentCondition,
+  EquipmentStatus,
+  IntendedUse,
+  PaginationMeta,
+  ScoreBreakdown,
+  UserRole,
+} from "../shared/types.ts";
+
+export type {
+  BookingFulfillment,
+  BookingStatus,
+  EquipmentCondition,
+  EquipmentStatus,
+  IntendedUse,
+  PaginationMeta,
+  ScoreBreakdown,
+  UserRole,
+};
 
 export interface FarmerProfile {
   id: number;
@@ -83,12 +103,12 @@ export interface EquipmentItem {
   district: string;
   latitude: number;
   longitude: number;
-  condition: "Excellent" | "Good" | "Fair";
+  condition: EquipmentCondition;
   specifications: Record<string, string>;
   suitable_crops: string[];
   suitable_activities: string[];
   is_available: boolean;
-  status: "active" | "paused" | "flagged";
+  status: EquipmentStatus;
   is_demo: boolean;
   owner_name: string;
   business_name: string;
@@ -126,11 +146,11 @@ export interface BookingRecord {
   duration_type: "hours" | "days";
   duration_value: number;
   total_price: number;
-  fulfillment?: "Pickup" | "Delivery";
+  fulfillment?: BookingFulfillment;
   delivery_village?: string | null;
   intended_use?: string | null;
   notes: string;
-  status: "Pending" | "Accepted" | "Rejected" | "Completed" | "Cancelled";
+  status: BookingStatus;
   is_simulated: number;
   created_at: string;
   equipment_name: string;
@@ -144,23 +164,6 @@ export interface BookingRecord {
   owner_phone?: string | null;
   owner_business?: string;
   has_review?: number;
-}
-
-export interface ScoreBreakdown {
-  activity: number;
-  crop: number;
-  specs_fit: number;
-  distance: number;
-  availability: number;
-  budget: number;
-  condition_rating: number;
-}
-
-export interface PaginationMeta {
-  page: number;
-  limit: number;
-  total: number;
-  totalPages: number;
 }
 
 export interface AiRecommendationItem {
@@ -204,4 +207,11 @@ export interface ActivityPlanStep {
     image_url: string;
     distance_km: number;
   }>;
+}
+
+/** Runtime type guard narrowing UserAccount.profile to FarmerProfile. */
+export function isFarmerProfile(
+  profile: FarmerProfile | OwnerProfile | null | undefined
+): profile is FarmerProfile {
+  return Boolean(profile && typeof profile === "object" && "farm_size_acres" in profile);
 }

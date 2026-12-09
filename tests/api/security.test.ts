@@ -1,13 +1,14 @@
 import fs from "fs";
 import path from "path";
-import { describe, it, expect, afterAll } from "vitest";
 import request from "supertest";
-import { bodyAs, getTestApp, getDemoUserId, getDemoUserToken } from "./testApp.ts";
+import { afterAll, describe, expect, it } from "vitest";
+
 import {
-  detectImageSignature,
   createRateLimiter,
+  detectImageSignature,
   stripImageMetadata,
 } from "../../server/middleware/security.ts";
+import { bodyAs, getDemoUserId, getDemoUserToken, getTestApp } from "./testApp.ts";
 
 interface CodeBody {
   code?: string;

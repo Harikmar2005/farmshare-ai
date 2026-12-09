@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { requireAuth, requireRole, type AuthenticatedRequest } from "../auth.ts";
+
+import { type AuthenticatedRequest, requireAuth, requireRole } from "../auth.ts";
 import {
   asyncHandler,
   validateBody,
@@ -7,19 +8,19 @@ import {
   validateQuery,
 } from "../middleware/errorHandler.ts";
 import {
-  createBookingSchema,
+  createBooking,
+  type CreateBookingInput,
+  getBookingById,
+  listBookingsForUser,
+  updateBookingStatus,
+} from "../services/bookingService.ts";
+import type { BookingStatus } from "../types.ts";
+import {
   bookingStatusSchema,
+  createBookingSchema,
   idParamSchema,
   paginationQuerySchema,
 } from "../validation/schemas.ts";
-import {
-  listBookingsForUser,
-  getBookingById,
-  createBooking,
-  updateBookingStatus,
-  type CreateBookingInput,
-} from "../services/bookingService.ts";
-import type { BookingStatus } from "../types.ts";
 
 /**
  * Creates the Express router for simulated equipment booking endpoints.

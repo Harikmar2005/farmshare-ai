@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
 import { ensureTestSeeded } from "./testApp.ts";
 
 const mockGenerateContent = vi.fn();
@@ -19,7 +20,7 @@ vi.mock("@google/genai", () => {
   };
 });
 
-import { recommendEquipment, getActivityPlan, processFarmVoiceQuery } from "../../server/ai.ts";
+import { getActivityPlan, processFarmVoiceQuery, recommendEquipment } from "../../server/ai.ts";
 
 describe("Gemini AI Integration, Schema Validation, and Fallback Resilience", () => {
   const prevKey = process.env.GEMINI_API_KEY;

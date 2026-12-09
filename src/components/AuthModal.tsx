@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
 import { X } from "lucide-react";
-import { apiFetch, setAuthToken } from "../lib/api.ts";
+import { type FormEvent, useEffect, useRef, useState } from "react";
+
+import { ApiError, apiFetch, setAuthToken } from "../lib/api.ts";
 import { useFocusTrap } from "../lib/useFocusTrap.ts";
 import type { DemoAccountSummary, UserAccount } from "../types.ts";
 import { DemoAccountsTab } from "./auth/DemoAccountsTab.tsx";
@@ -29,6 +30,7 @@ const AUTH_TABS = [
 export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) {
   const [tab, setTab] = useState<"demo" | "login" | "register">("demo");
   const [demoAccounts, setDemoAccounts] = useState<DemoAccountSummary[]>([]);
+  const [demoError, setDemoError] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [loginEmail, setLoginEmail] = useState("");
@@ -56,10 +58,20 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
       .then((res) => {
         if (!cancelled) {
           setDemoAccounts(res.accounts);
+          setDemoError("");
           setError("");
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        if (!cancelled) {
+          setDemoAccounts([]);
+          setDemoError(
+            err instanceof ApiError && err.status === 404
+              ? "Demo accounts are disabled in this environment. Use Email Sign In or Create Account."
+              : "Could not load demo accounts right now. Use Email Sign In or Create Account."
+          );
+        }
+      });
     return () => {
       cancelled = true;
     };
@@ -190,6 +202,7 @@ export function AuthModal({ isOpen, onClose, onAuthenticated }: AuthModalProps) 
           {tab === "demo" && (
             <DemoAccountsTab
               demoAccounts={demoAccounts}
+              demoError={demoError}
               loading={loading}
               onSignIn={(userId) =>
                 void submitAuth("/api/auth/demo-login", { userId }, "Demo login failed")

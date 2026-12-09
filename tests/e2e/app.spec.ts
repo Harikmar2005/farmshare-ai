@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 
 test.describe("FarmShare AI End-to-End Workflows", () => {
   test("Marketplace discovery, category filtering, pagination, and Low-Data mode", async ({

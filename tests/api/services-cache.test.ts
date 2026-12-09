@@ -1,17 +1,18 @@
+import type { NextFunction, Request, Response } from "express";
 import fs from "fs";
 import path from "path";
-import type { NextFunction, Request, Response } from "express";
 import request from "supertest";
-import { describe, it, expect, beforeAll, afterEach, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { ZodError } from "zod";
+
 import { db } from "../../server/db.ts";
-import { LruTtlCache, categoriesCache, equipmentListCache } from "../../server/lib/cache.ts";
+import { categoriesCache, equipmentListCache, LruTtlCache } from "../../server/lib/cache.ts";
 import { errorHandler, notFoundHandler } from "../../server/middleware/errorHandler.ts";
 import {
-  reviewOwnerVerification,
   resolveReport,
-  setUserActiveStatus,
+  reviewOwnerVerification,
   setEquipmentModerationStatus,
+  setUserActiveStatus,
 } from "../../server/services/adminService.ts";
 import {
   createBooking,
@@ -19,11 +20,11 @@ import {
   updateBookingStatus,
 } from "../../server/services/bookingService.ts";
 import {
-  getTestApp,
+  bodyAs,
   ensureTestSeeded,
   getDemoUserId,
   getDemoUserToken,
-  bodyAs,
+  getTestApp,
 } from "./testApp.ts";
 
 describe("Cache, Upload Edge Cases, Services, and Error Handler Coverage", () => {

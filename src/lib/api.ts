@@ -2,14 +2,17 @@
 let authToken: string | null = null;
 const inFlightRequests = new Map<string, Promise<unknown>>();
 
+/** Sets or clears the in-memory Bearer authentication token. */
 export function setAuthToken(token: string | null): void {
   authToken = token;
 }
 
+/** Returns the active in-memory Bearer authentication token, if signed in. */
 export function getAuthToken(): string | null {
   return authToken;
 }
 
+/** Structured HTTP API error preserving status code, machine code, and parsed response body. */
 export class ApiError extends Error {
   public readonly status: number;
   public readonly code?: string;
@@ -24,10 +27,26 @@ export class ApiError extends Error {
   }
 }
 
+/** Fetch options extending standard RequestInit with in-flight request deduplication key. */
 export interface ApiFetchOptions extends RequestInit {
   dedupeKey?: string;
 }
 
+/** Returns true when an error originates from an aborted Fetch request. */
+export function isAbortError(err: unknown): boolean {
+  return typeof err === "object" && err !== null && "name" in err && err.name === "AbortError";
+}
+
+function extractApiErrorPayload(data: unknown): { error?: string; code?: string } {
+  if (typeof data !== "object" || data === null) return {};
+  const record = data as Record<string, unknown>;
+  return {
+    error: typeof record.error === "string" ? record.error : undefined,
+    code: typeof record.code === "string" ? record.code : undefined,
+  };
+}
+
+/** Performs a JSON API request with automatic auth header attachment, deduplication, and error parsing. */
 export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): Promise<T> {
   const { dedupeKey, ...fetchOptions } = options;
 
@@ -55,7 +74,7 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
 
     const data: unknown = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const payload = data as { error?: string; code?: string };
+      const payload = extractApiErrorPayload(data);
       throw new ApiError(
         res.status,
         payload.error || `Request failed (${res.status})`,

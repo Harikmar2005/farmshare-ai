@@ -1,7 +1,24 @@
-export type UserRole = "farmer" | "owner" | "admin";
-export type BookingStatus = "Pending" | "Accepted" | "Rejected" | "Completed" | "Cancelled";
-export type EquipmentCondition = "Excellent" | "Good" | "Fair";
-export type EquipmentStatus = "active" | "paused" | "flagged";
+import type {
+  BookingFulfillment,
+  BookingStatus,
+  EquipmentCondition,
+  EquipmentStatus,
+  IntendedUse,
+  PaginationMeta,
+  ScoreBreakdown,
+  UserRole,
+} from "../shared/types.ts";
+
+export type {
+  BookingFulfillment,
+  BookingStatus,
+  EquipmentCondition,
+  EquipmentStatus,
+  IntendedUse,
+  PaginationMeta,
+  ScoreBreakdown,
+  UserRole,
+};
 
 export interface UserRow {
   id: number;
@@ -61,8 +78,6 @@ export interface EquipmentQueryRow {
   rating_avg: number;
   total_reviews: number;
 }
-
-export type BookingFulfillment = "Pickup" | "Delivery";
 
 export interface BookingRow {
   id: number;

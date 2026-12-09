@@ -1,5 +1,6 @@
 import { Menu, X } from "lucide-react";
 import { useState } from "react";
+
 import type { UserAccount } from "../types.ts";
 
 export type AppSection = "marketplace" | "ai-matcher" | "activity-guide" | "voice-ai" | "dashboard";
@@ -22,6 +23,7 @@ export interface NavbarProps {
   onLogout: () => void;
 }
 
+/** Accessible responsive navigation bar with section links, bilingual EN/TA toggle, and auth controls. */
 export function Navbar({
   activeSection,
   onNavigate,

@@ -1,6 +1,6 @@
 import type { FormEvent } from "react";
 
-const DISTRICTS = ["Thanjavur", "Trichy", "Madurai", "Coimbatore", "Salem", "Erode", "Chennai"];
+import { TAMIL_NADU_DISTRICTS } from "../../../shared/constants.ts";
 const INPUT_CLS =
   "w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-[#15803D]";
 
@@ -168,7 +168,7 @@ export function RegisterForm(props: RegisterFormProps) {
             onChange={(e) => props.onDistrictChange(e.target.value)}
             className={INPUT_CLS}
           >
-            {DISTRICTS.map((d) => (
+            {TAMIL_NADU_DISTRICTS.map((d) => (
               <option key={d} value={d}>
                 {d}
               </option>

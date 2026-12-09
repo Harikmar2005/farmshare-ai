@@ -45,35 +45,31 @@ FarmShare AI is a full-stack, AI-powered community agricultural equipment sharin
 
 ---
 
-## Architecture Overview (`/server` & `/src`)
+## Architecture Overview (`/shared`, `/server` & `/src`)
 
 ```text
 +-------------------------------------------------------------------------+
-|                        Client (React 19 + Vite 8)                       |
-|  src/App.tsx (Skip link, <main id="main">, global EN/தமிழ் lang toggle) |
-|  ├── src/lib/{api.ts, useFocusTrap.ts}                                  |
-|  └── src/components/                                                    |
-|      ├── Navbar.tsx, AuthModal.tsx, EquipmentModal.tsx                  |
-|      ├── MarketplaceView.tsx ──(React.lazy)──▶ EquipmentMap.tsx (Leaflet)
-|      ├── AiMatcherView.tsx, ActivityGuideView.tsx, FarmVoiceAssistant   |
-|      └── RoleDashboardView.tsx (React.lazy switch)                      |
-|          └── dashboard/{FarmerDashboard, OwnerDashboard (Recharts+Table)|
-|                         AdminDashboard, StatCard, BookingTable}         |
+|                   Shared Domain Layer (/shared)                         |
+|  shared/{constants.ts, types.ts, formatters.ts} (INR, ISO dates, enums) |
 +------------------------------------+------------------------------------+
-                                     │ HTTPS / REST JSON (/api/*)
-                                     ▼
-+-------------------------------------------------------------------------+
-|                   Server (Express + TypeScript, port 3000)              |
-|  server.ts (mounts Vite dev middlewares or serves dist/ in production)  |
-|  └── server/app.ts (compression, static WebP caching, security headers) |
-|      ├── middleware/security.ts (Helmet CSP, SQLite rate_limits, EXIF)  |
-|      ├── middleware/errorHandler.ts (AppError, Zod validateBody/Params) |
-|      ├── auth.ts (1d JWT + token_version revocation, async bcryptjs)    |
-|      ├── db.ts (SQLite + WAL + Haversine UDF + composite indexes)       |
-|      ├── lib/cache.ts (LruTtlCache 60s TTL + mutation invalidation)     |
-|      ├── ai.ts (Gemini gemini-4-hydrogen + geo-bounded fallback)        |
-|      └── services/{auth,equipment,booking,admin}Service.ts              |
-+-------------------------------------------------------------------------+
+                                     │
+          +--------------------------+--------------------------+
+          ▼                                                     ▼
++---------------------------------------+ +---------------------------------------+
+|       Client (React 19 + Vite 8)      | |    Server (Express + TS, port 3000)   |
+|  src/App.tsx (ErrorBoundary per view, | |  server.ts + server/app.ts            |
+|    skip link, <main>, EN/தமிழ் toggle)| |  ├── routes/*.routes.ts (thin Zod)    |
+|  ├── lib/{api.ts, formatters.ts,      | |  ├── middleware/{security,            |
+|  │       useFocusTrap.ts}             | |  │     errorHandler, requestLogger}   |
+|  └── components/                      | |  ├── auth.ts (1d JWT + Zod + bcrypt)  |
+|      ├── ui/{Button, Badge, ...}      | |  ├── db.ts (SQLite WAL + Haversine)   |
+|      ├── marketplace/{Filters, ...}   | |  ├── lib/{cache.ts, imageMetadata}  |
+|      ├── equipment/{BookingForm, ...} | |  ├── ai/{matching, matchingScoring,   |
+|      ├── ai/, voice/, auth/           | |  │     activityPlan, voice, gemini}   |
+|      └── dashboard/{farmer/, admin/,  | |  ├── services/{auth, booking, owner,  |
+|          OwnerDashboard, StatCard}    | |  │     admin, equipment/*}            |
+|                                       | |  └── seed/{categories, users, ...}    |
++---------------------------------------+ +---------------------------------------+
 ```
 
 ---

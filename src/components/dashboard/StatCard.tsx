@@ -10,6 +10,7 @@ export interface StatCardProps {
   className?: string;
 }
 
+/** Displays a compact KPI metric card with tabular numeric formatting. */
 export function StatCard({
   label,
   value,

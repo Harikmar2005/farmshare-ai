@@ -1,3 +1,9 @@
+import {
+  CACHE_CATEGORIES_TTL_MS,
+  CACHE_EQUIPMENT_TTL_MS,
+  CACHE_MAX_ENTRIES,
+} from "../../shared/constants.ts";
+
 /**
  * Bounded Least-Recently-Used (LRU) in-memory cache with per-entry TTL expiration.
  */
@@ -6,7 +12,7 @@ export class LruTtlCache<T> {
   private readonly maxEntries: number;
   private readonly defaultTtlMs: number;
 
-  constructor(maxEntries = 100, defaultTtlMs = 60_000) {
+  constructor(maxEntries = CACHE_MAX_ENTRIES, defaultTtlMs = CACHE_CATEGORIES_TTL_MS) {
     this.maxEntries = maxEntries;
     this.defaultTtlMs = defaultTtlMs;
   }
@@ -56,8 +62,11 @@ export class LruTtlCache<T> {
   }
 }
 
-export const categoriesCache = new LruTtlCache<unknown[]>(8, 60_000);
-export const equipmentListCache = new LruTtlCache<unknown>(100, 60_000);
+export const categoriesCache = new LruTtlCache<unknown[]>(8, CACHE_CATEGORIES_TTL_MS);
+export const equipmentListCache = new LruTtlCache<unknown>(
+  CACHE_MAX_ENTRIES,
+  CACHE_EQUIPMENT_TTL_MS
+);
 
 /**
  * Invalidates all category and equipment list caches after catalog, review, or moderation writes.

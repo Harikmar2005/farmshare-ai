@@ -1,10 +1,14 @@
 import { ShieldCheck, Tractor, User } from "lucide-react";
+
 import type { DemoAccountSummary } from "../../types.ts";
+import { ErrorMessage } from "../ui/ErrorMessage.tsx";
 
 /** Props for the demonstration account picker tab in AuthModal. */
 export interface DemoAccountsTabProps {
   /** Pre-seeded demo farmer, owner, and admin summaries returned by the API. */
   demoAccounts: DemoAccountSummary[];
+  /** Optional message shown if loading demo profiles failed or is disabled. */
+  demoError?: string;
   /** Whether a sign-in request is currently in flight. */
   loading: boolean;
   /** Callback invoked when the user clicks a demonstration profile card. */
@@ -14,13 +18,19 @@ export interface DemoAccountsTabProps {
 /**
  * Renders preloaded farmer, owner, and optional admin demonstration accounts for one-click sign-in.
  */
-export function DemoAccountsTab({ demoAccounts, loading, onSignIn }: DemoAccountsTabProps) {
+export function DemoAccountsTab({
+  demoAccounts,
+  demoError,
+  loading,
+  onSignIn,
+}: DemoAccountsTabProps) {
   const demoFarmers = demoAccounts.filter((a) => a.role === "farmer");
   const demoOwners = demoAccounts.filter((a) => a.role === "owner");
   const demoAdmins = demoAccounts.filter((a) => a.role === "admin");
 
   return (
     <div className="space-y-5">
+      {demoError && <ErrorMessage message={demoError} />}
       <p className="text-xs text-slate-600">
         Select any demonstration profile below to explore role-specific dashboards and simulated
         bookings.

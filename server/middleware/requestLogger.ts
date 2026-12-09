@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import type { Request, Response, NextFunction } from "express";
+import type { NextFunction, Request, Response } from "express";
 
 /**
  * Structured HTTP request logger that attaches a unique X-Request-Id header
@@ -31,7 +31,7 @@ export function requestLoggerMiddleware(req: Request, res: Response, next: NextF
       status: res.statusCode,
       durationMs,
     };
-    console.log(JSON.stringify(entry));
+    process.stdout.write(`${JSON.stringify(entry)}\n`);
   });
 
   next();
