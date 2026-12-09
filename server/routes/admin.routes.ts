@@ -10,10 +10,17 @@ import {
 import {
   getAdminOverview,
   resolveReport,
+  reviewEquipmentDocVerification,
   reviewOwnerVerification,
   setEquipmentModerationStatus,
   setUserActiveStatus,
 } from "../services/adminService.ts";
+import { listRecentAuditLogs } from "../services/auditService.ts";
+import { resolveDispute } from "../services/disputeService.ts";
+import {
+  adminEquipmentDocReviewSchema,
+  resolveDisputeSchema,
+} from "../validation/extendedSchemas.ts";
 import {
   adminEquipmentStatusSchema,
   adminOverviewQuerySchema,
@@ -25,7 +32,7 @@ import {
 } from "../validation/schemas.ts";
 
 /**
- * Creates the Express router for platform administration, owner verification, and moderation endpoints.
+ * Creates the Express router for platform administration, owner verification, disputes, and audit endpoints.
  */
 export function createAdminRouter(): Router {
   const router = Router();
@@ -38,6 +45,14 @@ export function createAdminRouter(): Router {
     asyncHandler((_req, res) => {
       const { page, limit } = res.locals.query as { page: number; limit: number };
       res.json(getAdminOverview(page, limit));
+    })
+  );
+
+  router.get(
+    "/audit-logs",
+    asyncHandler((req, res) => {
+      const limit = Number(req.query.limit || 40);
+      res.json({ audit_logs: listRecentAuditLogs(limit) });
     })
   );
 
@@ -67,6 +82,20 @@ export function createAdminRouter(): Router {
   );
 
   router.patch(
+    "/disputes/:id",
+    validateParams(idParamSchema),
+    validateBody(resolveDisputeSchema),
+    asyncHandler((req: AuthenticatedRequest, res) => {
+      const { id: disputeId } = res.locals.params as { id: number };
+      const body = req.body as {
+        status: "investigating" | "resolved" | "dismissed";
+        resolution_note: string;
+      };
+      res.json(resolveDispute(disputeId, req.user!.id, body));
+    })
+  );
+
+  router.patch(
     "/users/:id/status",
     validateParams(idParamSchema),
     validateBody(adminUserStatusSchema),
@@ -81,10 +110,21 @@ export function createAdminRouter(): Router {
     "/equipment/:id/status",
     validateParams(idParamSchema),
     validateBody(adminEquipmentStatusSchema),
-    asyncHandler((req, res) => {
+    asyncHandler((req: AuthenticatedRequest, res) => {
       const { id } = res.locals.params as { id: number };
       const { status } = req.body as { status: "active" | "paused" | "flagged" };
-      res.json(setEquipmentModerationStatus(id, status));
+      res.json(setEquipmentModerationStatus(id, status, req.user!.id));
+    })
+  );
+
+  router.patch(
+    "/equipment/:id/verification",
+    validateParams(idParamSchema),
+    validateBody(adminEquipmentDocReviewSchema),
+    asyncHandler((req: AuthenticatedRequest, res) => {
+      const { id } = res.locals.params as { id: number };
+      const { decision } = req.body as { decision: "verified" | "rejected" };
+      res.json(reviewEquipmentDocVerification(id, req.user!.id, decision));
     })
   );
 

@@ -76,6 +76,8 @@ export function AdminDashboard({ user, refreshSignal }: AdminDashboardProps) {
         onVerifyOwner={admin.handleVerifyOwner}
         onResolveReport={admin.handleResolveReport}
         onEquipStatus={admin.handleEquipStatus}
+        onVerifyEquipDoc={admin.handleVerifyEquipDoc}
+        onResolveDispute={admin.handleResolveDispute}
         onToggleUser={admin.handleToggleUser}
       />
     </section>

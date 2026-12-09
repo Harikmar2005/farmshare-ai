@@ -1,6 +1,8 @@
 import { db } from "../db.ts";
 import { invalidateEquipmentCaches } from "../lib/cache.ts";
 import { AppError } from "../middleware/errorHandler.ts";
+import { listRecentAuditLogs, recordAuditEvent } from "./auditService.ts";
+import { listDisputesForUser } from "./disputeService.ts";
 
 /**
  * Queries aggregate platform counts, paginated management lists, and category breakdown for admins.
@@ -58,6 +60,7 @@ export function getAdminOverview(page: number, limit: number) {
   const equipment = db
     .prepare(
       `SELECT e.id, e.name, e.district, e.price_per_hour, e.status, e.is_available, e.is_demo,
+              e.doc_reference, e.doc_verification_status,
               c.name AS category_name, u.full_name AS owner_name
        FROM equipment e
        JOIN equipment_categories c ON c.id = e.category_id
@@ -88,6 +91,12 @@ export function getAdminOverview(page: number, limit: number) {
     )
     .all();
 
+  const disputes = listDisputesForUser({ id: 0, role: "admin" });
+  const auditLogs = listRecentAuditLogs(40);
+  const openDisputesCount = disputes.filter(
+    (d) => d.status === "open" || d.status === "investigating"
+  ).length;
+
   return {
     stats: {
       total_farmers: totalFarmers,
@@ -96,10 +105,13 @@ export function getAdminOverview(page: number, limit: number) {
       total_bookings: totalBookings,
       pending_verifications: pendingVerificationsCount,
       open_reports: openReportsCount,
+      open_disputes: openDisputesCount,
     },
     users,
     verifications,
     reports,
+    disputes,
+    audit_logs: auditLogs,
     equipment,
     bookings,
     category_breakdown: categoryBreakdown,
@@ -145,6 +157,13 @@ export function reviewOwnerVerification(
       : "Your owner verification submission requires review. Please contact support."
   );
 
+  recordAuditEvent({
+    actorUserId: reviewerId,
+    action: "OWNER_VERIFICATION_REVIEWED",
+    entityType: "owner_verification",
+    entityId: ownerUserId,
+    details: { decision, profileStatus },
+  });
   invalidateEquipmentCaches();
   return { ok: true, verification_status: profileStatus };
 }
@@ -198,6 +217,13 @@ export function setUserActiveStatus(targetUserId: number, adminUserId: number, i
     db.prepare("UPDATE users SET is_active = 1 WHERE id = ?").run(targetUserId);
   }
 
+  recordAuditEvent({
+    actorUserId: adminUserId,
+    action: isActive ? "USER_ACTIVATED" : "USER_DEACTIVATED",
+    entityType: "user",
+    entityId: targetUserId,
+    details: { is_active: isActive },
+  });
   invalidateEquipmentCaches();
   return { ok: true, is_active: isActive };
 }
@@ -207,7 +233,8 @@ export function setUserActiveStatus(targetUserId: number, adminUserId: number, i
  */
 export function setEquipmentModerationStatus(
   equipmentId: number,
-  status: "active" | "paused" | "flagged"
+  status: "active" | "paused" | "flagged",
+  adminUserId?: number
 ) {
   const existing = db.prepare("SELECT id FROM equipment WHERE id = ?").get(equipmentId);
   if (!existing) {
@@ -215,6 +242,50 @@ export function setEquipmentModerationStatus(
   }
 
   db.prepare("UPDATE equipment SET status = ? WHERE id = ?").run(status, equipmentId);
+  recordAuditEvent({
+    actorUserId: adminUserId ?? null,
+    action: "EQUIPMENT_MODERATION_UPDATED",
+    entityType: "equipment",
+    entityId: equipmentId,
+    details: { status },
+  });
   invalidateEquipmentCaches();
   return { ok: true, status };
+}
+
+/**
+ * Approves or rejects submitted equipment registration documents as an administrator.
+ */
+export function reviewEquipmentDocVerification(
+  equipmentId: number,
+  adminUserId: number,
+  decision: "verified" | "rejected"
+) {
+  const eq = db
+    .prepare("SELECT id, owner_id, name FROM equipment WHERE id = ?")
+    .get(equipmentId) as { id: number; owner_id: number; name: string } | undefined;
+  if (!eq) {
+    throw new AppError(404, "Equipment listing not found.", "EQUIPMENT_NOT_FOUND");
+  }
+
+  db.prepare("UPDATE equipment SET doc_verification_status = ? WHERE id = ?").run(
+    decision,
+    equipmentId
+  );
+  db.prepare(
+    "INSERT INTO notifications (user_id, title, message, type) VALUES (?, ?, ?, 'admin')"
+  ).run(
+    eq.owner_id,
+    `Equipment Document ${decision === "verified" ? "Verified" : "Rejected"}`,
+    `Verification status for ${eq.name} document is now ${decision}.`
+  );
+  recordAuditEvent({
+    actorUserId: adminUserId,
+    action: "EQUIPMENT_DOC_REVIEWED",
+    entityType: "equipment",
+    entityId: equipmentId,
+    details: { decision },
+  });
+  invalidateEquipmentCaches();
+  return { ok: true, doc_verification_status: decision };
 }

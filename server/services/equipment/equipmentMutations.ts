@@ -17,6 +17,7 @@ export interface CreateEquipmentInput {
   specifications?: Record<string, string>;
   suitable_crops?: string[];
   suitable_activities?: string[];
+  doc_reference?: string;
 }
 
 export interface UpdateEquipmentInput {
@@ -60,14 +61,17 @@ export function createEquipmentListing(ownerId: number, input: CreateEquipmentIn
       ? input.image_url
       : "/src/assets/images/equip_tractor_rotavator_1796303237658.webp";
 
+  const docRef = input.doc_reference?.trim() || "";
+  const docStatus = docRef ? "pending" : "unverified";
+
   const info = db
     .prepare(
       `INSERT INTO equipment (
         owner_id, category_id, name, tamil_name, description, image_url, image_kind,
         price_per_hour, price_per_day, village, town, district, latitude, longitude,
         condition, specifications_json, suitable_crops_json, suitable_activities_json,
-        is_available, status, is_demo
-      ) VALUES (?, ?, ?, ?, ?, ?, 'photo', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'active', 0)`
+        is_available, status, is_demo, doc_reference, doc_verification_status
+      ) VALUES (?, ?, ?, ?, ?, ?, 'photo', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 'active', 0, ?, ?)`
     )
     .run(
       ownerId,
@@ -86,7 +90,9 @@ export function createEquipmentListing(ownerId: number, input: CreateEquipmentIn
       input.condition,
       JSON.stringify(input.specifications || {}),
       JSON.stringify(input.suitable_crops || ["Paddy"]),
-      JSON.stringify(input.suitable_activities || ["General farming"])
+      JSON.stringify(input.suitable_activities || ["General farming"]),
+      docRef,
+      docStatus
     );
 
   invalidateEquipmentCaches();
@@ -233,4 +239,20 @@ export function createEquipmentReport(
     `INSERT INTO reports (equipment_id, reporter_user_id, reason, details, status)
      VALUES (?, ?, ?, ?, 'open')`
   ).run(input.equipment_id, reporterUserId, input.reason, input.details || "");
+}
+
+/**
+ * Allows an equipment owner to submit or update machinery registration/RC document references for review.
+ */
+export function submitEquipmentDocVerification(
+  equipmentId: number,
+  actor: { id: number; role: string },
+  docReference: string
+): { ok: true; doc_verification_status: "pending" } {
+  assertEquipmentOwner(equipmentId, actor);
+  db.prepare(
+    `UPDATE equipment SET doc_reference = ?, doc_verification_status = 'pending' WHERE id = ?`
+  ).run(docReference.trim(), equipmentId);
+  invalidateEquipmentCaches();
+  return { ok: true, doc_verification_status: "pending" };
 }

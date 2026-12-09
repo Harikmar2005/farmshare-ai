@@ -1,10 +1,10 @@
-import { ArrowRight, ClipboardList } from "lucide-react";
+import { ClipboardList } from "lucide-react";
 import { useState } from "react";
 
 import { TAMIL_NADU_DISTRICTS } from "../../shared/constants.ts";
 import { apiFetch } from "../lib/api.ts";
-import { formatInr } from "../lib/formatters.ts";
-import type { ActivityPlanStep } from "../types.ts";
+import { getTomorrowIso } from "../lib/formatters.ts";
+import { type ActivityPlanPayload, ActivityPlanResults } from "./activity/ActivityPlanResults.tsx";
 
 /** Props for the step-by-step farming activity mechanization planner. */
 export interface ActivityGuideViewProps {
@@ -34,15 +34,11 @@ export function ActivityGuideView({
   const [activity, setActivity] = useState("Paddy field preparation");
   const [farmSizeAcres, setFarmSizeAcres] = useState("3");
   const [district, setDistrict] = useState(defaultDistrict);
+  const [plannedDate, setPlannedDate] = useState(() => getTomorrowIso());
+  const [budget, setBudget] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [plan, setPlan] = useState<{
-    ai_mode: string;
-    advisory_note: string;
-    estimated_required_budget: number;
-    estimated_full_budget: number;
-    sequence: ActivityPlanStep[];
-  } | null>(null);
+  const [plan, setPlan] = useState<ActivityPlanPayload | null>(null);
 
   const fetchPlan = async (chosenActivity?: string) => {
     const active = chosenActivity || activity;
@@ -56,14 +52,10 @@ export function ActivityGuideView({
         activity: active,
         farmSizeAcres: Number(farmSizeAcres) || 2,
         district,
+        plannedDate: plannedDate || undefined,
+        budget: budget ? Number(budget) : undefined,
       };
-      const res = await apiFetch<{
-        ai_mode: string;
-        advisory_note: string;
-        estimated_required_budget: number;
-        estimated_full_budget: number;
-        sequence: ActivityPlanStep[];
-      }>("/api/ai/activity-plan", {
+      const res = await apiFetch<ActivityPlanPayload>("/api/ai/activity-plan", {
         method: "POST",
         dedupeKey: `activity-plan:${JSON.stringify(payload)}`,
         body: JSON.stringify(payload),
@@ -108,7 +100,7 @@ export function ActivityGuideView({
           ))}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-200">
+        <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3 pt-2 border-t border-slate-200">
           <div>
             <label htmlFor="guide-crop" className="block text-xs font-medium text-slate-700 mb-1">
               Crop
@@ -160,6 +152,33 @@ export function ActivityGuideView({
               ))}
             </select>
           </div>
+          <div>
+            <label htmlFor="guide-date" className="block text-xs font-medium text-slate-700 mb-1">
+              Planned Date
+            </label>
+            <input
+              id="guide-date"
+              type="date"
+              min={new Date().toISOString().slice(0, 10)}
+              value={plannedDate}
+              onChange={(e) => setPlannedDate(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono tabular-nums"
+            />
+          </div>
+          <div>
+            <label htmlFor="guide-budget" className="block text-xs font-medium text-slate-700 mb-1">
+              Budget Limit (₹)
+            </label>
+            <input
+              id="guide-budget"
+              type="number"
+              min="0"
+              placeholder="Optional"
+              value={budget}
+              onChange={(e) => setBudget(e.target.value)}
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono tabular-nums"
+            />
+          </div>
           <div className="flex items-end">
             <button
               type="button"
@@ -185,83 +204,11 @@ export function ActivityGuideView({
 
       <div aria-live="polite">
         {plan && (
-          <div className="space-y-6">
-            <div className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="md:col-span-2">
-                <div className="text-xs font-medium text-[#15803D]">Agronomy Guidance</div>
-                <p className="text-sm text-slate-800 mt-1 leading-relaxed">{plan.advisory_note}</p>
-              </div>
-              <div className="md:border-l border-slate-200 md:pl-6 flex flex-col justify-center">
-                <div className="text-xs text-slate-600">Estimated Required Budget</div>
-                <div className="text-2xl font-bold font-mono tabular-nums text-[#14532D] mt-0.5">
-                  {formatInr(plan.estimated_required_budget)}
-                </div>
-                <div className="text-xs text-slate-600 font-mono tabular-nums mt-0.5">
-                  With optional stages: {formatInr(plan.estimated_full_budget)}
-                </div>
-              </div>
-            </div>
-
-            <div className="space-y-4">
-              {plan.sequence.map((step) => (
-                <div
-                  key={step.stage}
-                  className="bg-white border border-slate-200 rounded-xl p-5 space-y-4"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-4">
-                    <div>
-                      <div className="text-xs text-slate-600 font-medium">
-                        Step {step.stage} · {step.requirement} · Est. {step.estimated_hours} hrs
-                      </div>
-                      <h2 className="text-base font-semibold text-slate-900 mt-0.5">
-                        {step.equipment_type}
-                      </h2>
-                      <p className="text-sm text-slate-600 mt-1">{step.purpose}</p>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-xs text-slate-600">Stage Estimate</div>
-                      <div className="text-base font-bold font-mono tabular-nums text-slate-900">
-                        {formatInr(step.estimated_cost)}
-                      </div>
-                    </div>
-                  </div>
-
-                  {step.matching_listings.length > 0 && (
-                    <div className="pt-3 border-t border-slate-200">
-                      <div className="text-xs font-medium text-slate-600 mb-2">
-                        Available Nearby Machines for Step {step.stage}
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {step.matching_listings.map((m) => (
-                          <div
-                            key={m.id}
-                            className="flex items-center justify-between gap-3 p-3 rounded-lg bg-[#F8FAF5] border border-slate-200"
-                          >
-                            <div className="min-w-0">
-                              <div className="text-sm font-semibold text-slate-900 truncate">
-                                {m.name}
-                              </div>
-                              <div className="text-xs text-slate-600 font-mono tabular-nums">
-                                {m.district} · {m.distance_km} km · ₹{m.price_per_hour}/hr
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => onSelectEquipment(m.id)}
-                              className="px-3 py-1.5 bg-[#15803D] hover:bg-[#14532D] text-white text-xs font-semibold rounded-md inline-flex items-center gap-1 shrink-0 cursor-pointer"
-                            >
-                              Book
-                              <ArrowRight className="w-3 h-3" aria-hidden="true" />
-                            </button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
+          <ActivityPlanResults
+            plan={plan}
+            district={district}
+            onSelectEquipment={onSelectEquipment}
+          />
         )}
       </div>
     </section>

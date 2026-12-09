@@ -48,6 +48,8 @@ export function createAiRouter(): Router {
         activity: body.activity,
         farmSizeAcres: body.farmSizeAcres,
         district: body.district,
+        plannedDate: body.plannedDate,
+        budget: body.budget,
       });
       res.json(result);
     })

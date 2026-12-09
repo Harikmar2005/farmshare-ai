@@ -2,11 +2,38 @@ import { Calendar, CheckCircle2 } from "lucide-react";
 import type { FormEvent } from "react";
 
 import { formatInr } from "../../lib/formatters.ts";
-import type { EquipmentAlternative, EquipmentItem, UserAccount } from "../../types.ts";
+import type {
+  EquipmentAlternative,
+  EquipmentItem,
+  NearbyFarmerSummary,
+  RentalCostBreakdown,
+  UserAccount,
+} from "../../types.ts";
 import { Button } from "../ui/Button.tsx";
 import { ErrorMessage } from "../ui/ErrorMessage.tsx";
 import { AlternativesPanel } from "./AlternativesPanel.tsx";
+import { BookingDurationSelector } from "./BookingDurationSelector.tsx";
 import { BookingFulfillmentFields } from "./BookingFulfillmentFields.tsx";
+import { CostEstimatorPanel } from "./CostEstimatorPanel.tsx";
+import { GroupBookingFields } from "./GroupBookingFields.tsx";
+import { WeatherContextBanner } from "./WeatherContextBanner.tsx";
+
+export interface CostAndGroupProps {
+  breakdown: RentalCostBreakdown;
+  includeOperator: boolean;
+  onIncludeOperatorChange: (val: boolean) => void;
+  includeFuel: boolean;
+  onIncludeFuelChange: (val: boolean) => void;
+  disclosedFee: number;
+  onDisclosedFeeChange: (val: number) => void;
+  groupEnabled: boolean;
+  onGroupEnabledChange: (val: boolean) => void;
+  minParticipants: number;
+  onMinParticipantsChange: (val: number) => void;
+  nearbyFarmers: NearbyFarmerSummary[];
+  selectedFarmerIds: number[];
+  onToggleFarmerId: (id: number) => void;
+}
 
 /** Props for the right-column booking pricing, schedule, and request form. */
 export interface BookingFormProps {
@@ -29,6 +56,7 @@ export interface BookingFormProps {
   notes: string;
   onNotesChange: (notes: string) => void;
   estimatedPrice: number;
+  costAndGroup?: CostAndGroupProps;
   submitting: boolean;
   bookingError: string;
   bookingSuccess: string;
@@ -39,7 +67,22 @@ export interface BookingFormProps {
   onSelectAlternative: (alt: EquipmentAlternative) => void;
 }
 
-/** Sticky booking panel displaying rates, date picker, fulfillment options, and alternatives. */
+function getBookingSubmitLabel(
+  submitting: boolean,
+  hasUser: boolean,
+  groupEnabled: boolean
+): string {
+  if (submitting) return "Sending Request...";
+  if (!hasUser) return "Sign In to Book Equipment";
+  return groupEnabled ? "Create Shared Group Booking" : "Send Booking Request";
+}
+
+function getDateDescribedBy(isUnavailable: boolean, bookingError: string): string | undefined {
+  if (isUnavailable) return "booking-date-error";
+  return bookingError ? "equipment-booking-error" : undefined;
+}
+
+/** Sticky booking panel displaying rates, weather context, cost breakdown, group toggle, and alternatives. */
 export function BookingForm({
   equipment: eq,
   user,
@@ -60,6 +103,7 @@ export function BookingForm({
   notes,
   onNotesChange,
   estimatedPrice,
+  costAndGroup,
   submitting,
   bookingError,
   bookingSuccess,
@@ -69,6 +113,13 @@ export function BookingForm({
   alternatives,
   onSelectAlternative,
 }: BookingFormProps) {
+  const submitLabel = getBookingSubmitLabel(
+    submitting,
+    Boolean(user),
+    Boolean(costAndGroup?.groupEnabled)
+  );
+  const dateDescribedBy = getDateDescribedBy(isSelectedDateUnavailable, bookingError);
+
   return (
     <div className="lg:col-span-5">
       <div className="sticky top-20 p-5 rounded-xl border border-slate-200 bg-[#F8FAF5] space-y-4">
@@ -88,6 +139,8 @@ export function BookingForm({
             </div>
           </div>
         </div>
+
+        <WeatherContextBanner district={eq.district} date={bookingDate} />
 
         {unavailableDates.length > 0 && (
           <div className="p-3 rounded-lg bg-white border border-slate-200">
@@ -113,13 +166,7 @@ export function BookingForm({
               min={new Date().toISOString().slice(0, 10)}
               value={bookingDate}
               aria-invalid={isSelectedDateUnavailable || Boolean(bookingError)}
-              aria-describedby={
-                isSelectedDateUnavailable
-                  ? "booking-date-error"
-                  : bookingError
-                    ? "equipment-booking-error"
-                    : undefined
-              }
+              aria-describedby={dateDescribedBy}
               onChange={(e) => onBookingDateChange(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-mono tabular-nums"
             />
@@ -130,55 +177,12 @@ export function BookingForm({
             )}
           </div>
 
-          <div>
-            <span className="block text-xs font-medium text-slate-700 mb-1">
-              Rental Unit <span lang="ta">/ வாடகை அலகு</span>
-            </span>
-            <div className="grid grid-cols-2 gap-2" role="group" aria-label="Rental unit">
-              <button
-                type="button"
-                aria-pressed={durationType === "hours"}
-                onClick={() => onDurationTypeChange("hours")}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold border cursor-pointer ${
-                  durationType === "hours"
-                    ? "bg-[#15803D] text-white border-[#15803D]"
-                    : "bg-white text-slate-700 border-slate-300"
-                }`}
-              >
-                Hourly
-              </button>
-              <button
-                type="button"
-                aria-pressed={durationType === "days"}
-                onClick={() => onDurationTypeChange("days")}
-                className={`py-2 px-3 rounded-lg text-xs font-semibold border cursor-pointer ${
-                  durationType === "days"
-                    ? "bg-[#15803D] text-white border-[#15803D]"
-                    : "bg-white text-slate-700 border-slate-300"
-                }`}
-              >
-                Daily
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <label
-              htmlFor="booking-duration"
-              className="block text-xs font-medium text-slate-700 mb-1"
-            >
-              Duration ({durationType}) <span lang="ta">/ கால அளவு</span>
-            </label>
-            <input
-              id="booking-duration"
-              type="number"
-              min={1}
-              max={durationType === "hours" ? 12 : 14}
-              value={durationValue}
-              onChange={(e) => onDurationValueChange(Math.max(1, Number(e.target.value) || 1))}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-mono tabular-nums"
-            />
-          </div>
+          <BookingDurationSelector
+            durationType={durationType}
+            durationValue={durationValue}
+            onDurationTypeChange={onDurationTypeChange}
+            onDurationValueChange={onDurationValueChange}
+          />
 
           <BookingFulfillmentFields
             fulfillment={fulfillment}
@@ -190,6 +194,36 @@ export function BookingForm({
             notes={notes}
             onNotesChange={onNotesChange}
           />
+
+          {costAndGroup && (
+            <CostEstimatorPanel
+              equipment={eq}
+              breakdown={costAndGroup.breakdown}
+              durationType={durationType}
+              durationValue={durationValue}
+              fulfillment={fulfillment}
+              includeOperator={costAndGroup.includeOperator}
+              onIncludeOperatorChange={costAndGroup.onIncludeOperatorChange}
+              includeFuel={costAndGroup.includeFuel}
+              onIncludeFuelChange={costAndGroup.onIncludeFuelChange}
+              disclosedFee={costAndGroup.disclosedFee}
+              onDisclosedFeeChange={costAndGroup.onDisclosedFeeChange}
+              alternatives={alternatives}
+            />
+          )}
+
+          {costAndGroup && user?.role === "farmer" && (
+            <GroupBookingFields
+              enabled={costAndGroup.groupEnabled}
+              onToggleEnabled={costAndGroup.onGroupEnabledChange}
+              minParticipants={costAndGroup.minParticipants}
+              onMinParticipantsChange={costAndGroup.onMinParticipantsChange}
+              nearbyFarmers={costAndGroup.nearbyFarmers}
+              selectedFarmerIds={costAndGroup.selectedFarmerIds}
+              onToggleFarmerId={costAndGroup.onToggleFarmerId}
+              totalEstimatedInr={costAndGroup.breakdown.total_estimated_inr}
+            />
+          )}
 
           <div className="p-3 rounded-lg bg-white border border-slate-200 flex items-center justify-between">
             <span className="text-xs font-medium text-slate-700">Estimated Total</span>
@@ -216,11 +250,7 @@ export function BookingForm({
             disabled={submitting || !eq.is_available || isSelectedDateUnavailable}
             className="w-full"
           >
-            {submitting
-              ? "Sending Request..."
-              : user
-                ? "Send Booking Request"
-                : "Sign In to Book Equipment"}
+            {submitLabel}
           </Button>
 
           <p className="text-[11px] text-slate-600 text-center">

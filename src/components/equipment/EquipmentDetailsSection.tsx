@@ -69,6 +69,7 @@ export function EquipmentDetailsSection({
         <span className="inline-flex items-center gap-1.5">
           <ShieldCheck className="w-3.5 h-3.5 text-[#15803D]" aria-hidden="true" />
           {eq.business_name} ({eq.verification_status})
+          {eq.doc_verification_status === "verified" ? " · Machine Docs Verified" : ""}
         </span>
       </div>
 

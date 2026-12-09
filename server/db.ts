@@ -1,6 +1,8 @@
 import Database from "better-sqlite3";
 import path from "path";
 
+import { runSchemaMigrations } from "./dbMigrations.ts";
+
 const DB_PATH = process.env.FARMSHARE_DB_PATH
   ? path.resolve(process.env.FARMSHARE_DB_PATH)
   : path.resolve(process.cwd(), "farmshare.db");
@@ -16,7 +18,7 @@ db.function(
 );
 
 /**
- * Initializes all SQLite tables, indexes, and idempotent column migrations for FarmShare AI.
+ * Initializes all SQLite tables, indexes, and tracked schema migrations for FarmShare AI.
  */
 export function initSchema(): void {
   db.exec(`
@@ -201,21 +203,7 @@ export function initSchema(): void {
     CREATE INDEX IF NOT EXISTS idx_rate_limits_reset ON rate_limits(reset_at);
   `);
 
-  const userCols = db.prepare("PRAGMA table_info(users)").all() as Array<{ name: string }>;
-  if (!userCols.some((c) => c.name === "token_version")) {
-    db.exec("ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 1");
-  }
-
-  const bookingCols = db.prepare("PRAGMA table_info(bookings)").all() as Array<{ name: string }>;
-  if (!bookingCols.some((c) => c.name === "fulfillment")) {
-    db.exec("ALTER TABLE bookings ADD COLUMN fulfillment TEXT NOT NULL DEFAULT 'Pickup'");
-  }
-  if (!bookingCols.some((c) => c.name === "delivery_village")) {
-    db.exec("ALTER TABLE bookings ADD COLUMN delivery_village TEXT");
-  }
-  if (!bookingCols.some((c) => c.name === "intended_use")) {
-    db.exec("ALTER TABLE bookings ADD COLUMN intended_use TEXT");
-  }
+  runSchemaMigrations(db);
 }
 
 /**

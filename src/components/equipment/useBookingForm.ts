@@ -1,14 +1,15 @@
 import { type FormEvent, useEffect, useState } from "react";
 
 import { ApiError, apiFetch, isAbortError } from "../../lib/api.ts";
-import { formatInr, getTomorrowIso } from "../../lib/formatters.ts";
+import { getTomorrowIso } from "../../lib/formatters.ts";
 import type { EquipmentAlternative, UserAccount } from "../../types.ts";
 import {
   deriveBookingAvailability,
-  estimateBookingTotal,
   extractAlternatives,
+  submitSoloOrGroupRequest,
 } from "./bookingUtils.ts";
 import type { EquipmentDetailResponse } from "./types.ts";
+import { useBookingCostAndGroup } from "./useBookingCostAndGroup.ts";
 
 interface UseBookingFormParams {
   equipmentId: number | null;
@@ -18,7 +19,7 @@ interface UseBookingFormParams {
   onBookingCreated: () => void;
 }
 
-/** Manages equipment detail loading, alternatives lookup, booking form validation, and reporting. */
+/** Manages equipment detail loading, alternatives lookup, booking/group form validation, and reporting. */
 export function useBookingForm({
   equipmentId,
   user,
@@ -101,6 +102,14 @@ export function useBookingForm({
     alternativesKey,
   });
 
+  const costAndGroup = useBookingCostAndGroup({
+    equipment,
+    user,
+    durationType,
+    durationValue,
+    fulfillment,
+  });
+
   useEffect(() => {
     if (!equipment || !targetAltKey) return;
     let cancelled = false;
@@ -127,8 +136,6 @@ export function useBookingForm({
       controller.abort();
     };
   }, [equipment, bookingDate, targetAltKey]);
-
-  const estimatedPrice = estimateBookingTotal(equipment, durationType, durationValue);
 
   const handleDurationTypeChange = (unit: "hours" | "days") => {
     setDurationType(unit);
@@ -164,7 +171,10 @@ export function useBookingForm({
 
   const handleBook = async (e: FormEvent) => {
     e.preventDefault();
-    if (submitting || !equipment) return;
+    if (submitting || !equipment || !user) {
+      if (!user) onOpenAuth();
+      return;
+    }
     const validationError = validateBookingRequest();
     if (validationError) {
       if (validationError !== "AUTH_REQUIRED") setBookingError(validationError);
@@ -174,23 +184,20 @@ export function useBookingForm({
     setBookingError("");
     setBookingSuccess("");
     try {
-      const res = await apiFetch<{ id: number; total_price: number }>("/api/bookings", {
-        method: "POST",
-        dedupeKey: `book:${equipment.id}:${bookingDate}:${durationType}:${durationValue}:${fulfillment}`,
-        body: JSON.stringify({
-          equipment_id: equipment.id,
-          booking_date: bookingDate,
-          duration_type: durationType,
-          duration_value: durationValue,
-          fulfillment,
-          ...(fulfillment === "Delivery" ? { delivery_village: deliveryVillage.trim() } : {}),
-          intended_use: intendedUse,
-          notes,
-        }),
+      const successMsg = await submitSoloOrGroupRequest({
+        equipmentId: equipment.id,
+        distanceKm: equipment.distance_km ?? 8,
+        bookingDate,
+        durationType,
+        durationValue,
+        fulfillment,
+        deliveryVillage,
+        intendedUse,
+        notes,
+        userRole: user.role,
+        costAndGroup,
       });
-      setBookingSuccess(
-        `Simulated booking #${res.id} sent for ${formatInr(res.total_price)}. Owner will review shortly.`
-      );
+      setBookingSuccess(successMsg);
       setConflictTriggered(false);
       setAlternatives([]);
       onBookingCreated();
@@ -200,9 +207,7 @@ export function useBookingForm({
       if (err instanceof ApiError && err.status === 409) {
         setConflictTriggered(true);
         const extracted = extractAlternatives(err.data);
-        if (extracted.length > 0) {
-          setAlternatives(extracted);
-        }
+        if (extracted.length > 0) setAlternatives(extracted);
       }
       setBookingError(err instanceof Error ? err.message : "Could not place booking");
     } finally {
@@ -255,7 +260,8 @@ export function useBookingForm({
     setIntendedUse,
     notes,
     setNotes,
-    estimatedPrice,
+    estimatedPrice: costAndGroup.breakdown.total_estimated_inr,
+    costAndGroup,
     submitting,
     bookingError,
     bookingSuccess,

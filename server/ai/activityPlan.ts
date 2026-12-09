@@ -1,6 +1,6 @@
 import { DISTRICT_COORDS, haversineKm } from "../db.ts";
 import { callGemini } from "./geminiClient.ts";
-import { getCandidateEquipment } from "./matching.ts";
+import { getCandidateEquipment, getUnavailableEquipmentIds } from "./matching.ts";
 import { buildActivityPlanPrompt } from "./prompts.ts";
 
 export interface ActivityPlanRequest {
@@ -8,6 +8,8 @@ export interface ActivityPlanRequest {
   activity: string;
   farmSizeAcres: number;
   district: string;
+  plannedDate?: string;
+  budget?: number;
 }
 
 interface ActivityStepTemplate {
@@ -204,9 +206,11 @@ export async function getActivityPlan(input: ActivityPlanRequest) {
   const template =
     ACTIVITY_TEMPLATES[input.activity] || ACTIVITY_TEMPLATES["Paddy field preparation"];
 
+  const unavailableIds = getUnavailableEquipmentIds(input.plannedDate);
+
   const steps = template.map((tpl) => {
     const kw = tpl.search_keyword.toLowerCase();
-    const matches = rows
+    const candidates = rows
       .filter(
         (r) =>
           r.name.toLowerCase().includes(kw) ||
@@ -221,11 +225,16 @@ export async function getActivityPlan(input: ActivityPlanRequest) {
         price_per_hour: r.price_per_hour,
         price_per_day: r.price_per_day,
         image_url: r.image_url,
+        available_on_date: r.is_available === 1 && !unavailableIds.has(r.id),
         distance_km: haversineKm(targetCoord.lat, targetCoord.lng, r.latitude, r.longitude),
       }))
-      .sort((a, b) => a.distance_km - b.distance_km)
-      .slice(0, 2);
+      .sort((a, b) => {
+        if (a.available_on_date !== b.available_on_date) return a.available_on_date ? -1 : 1;
+        return a.distance_km - b.distance_km;
+      });
 
+    const matches = candidates.slice(0, 2);
+    const alternatives = candidates.slice(2, 4);
     const estHours = Math.max(1, Math.ceil(acres * tpl.est_hours_per_acre));
     const sampleHourly = matches[0]?.price_per_hour || 450;
     return {
@@ -236,6 +245,7 @@ export async function getActivityPlan(input: ActivityPlanRequest) {
       estimated_hours: estHours,
       estimated_cost: estHours * sampleHourly,
       matching_listings: matches,
+      alternatives,
     };
   });
 
@@ -243,6 +253,22 @@ export async function getActivityPlan(input: ActivityPlanRequest) {
     .filter((s) => s.requirement === "Required")
     .reduce((sum, s) => sum + s.estimated_cost, 0);
   const totalBudgetWithOptional = steps.reduce((sum, s) => sum + s.estimated_cost, 0);
+
+  const budgetProvided = typeof input.budget === "number" && input.budget > 0 ? input.budget : null;
+  const budgetAnalysis = budgetProvided
+    ? {
+        budget_provided_inr: budgetProvided,
+        fits_required_budget: budgetProvided >= requiredBudget,
+        fits_full_budget: budgetProvided >= totalBudgetWithOptional,
+        difference_required_inr: budgetProvided - requiredBudget,
+        status_label:
+          budgetProvided >= totalBudgetWithOptional
+            ? "Fits full sequence including optional implements"
+            : budgetProvided >= requiredBudget
+              ? "Covers required stages (optional implements exceed budget)"
+              : "Below estimated required cost — consider Community Group Booking cost sharing",
+      }
+    : null;
 
   let advisoryNote = `Recommended ${steps.length}-stage mechanization sequence for ${input.cropType} (${input.activity}) on ${acres} acres near ${input.district}.`;
   let aiMode: "gemini" | "fallback" = "fallback";
@@ -268,9 +294,13 @@ export async function getActivityPlan(input: ActivityPlanRequest) {
     activity: input.activity,
     farm_size_acres: acres,
     district: input.district,
+    planned_date: input.plannedDate ?? null,
     advisory_note: advisoryNote,
+    agronomy_disclaimer:
+      "Advisory planning guidance only — field timing and machinery suitability depend on local soil moisture and crop variety; verify with your local Block Agriculture Officer or TNAU extension office.",
     estimated_required_budget: requiredBudget,
     estimated_full_budget: totalBudgetWithOptional,
+    budget_analysis: budgetAnalysis,
     sequence: steps,
   };
 }

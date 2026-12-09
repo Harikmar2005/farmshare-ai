@@ -66,6 +66,7 @@ export const createEquipmentSchema = z.object({
   specifications: z.record(z.string(), z.string()).optional(),
   suitable_crops: z.array(z.string().trim().max(60)).max(20).optional(),
   suitable_activities: z.array(z.string().trim().max(80)).max(20).optional(),
+  doc_reference: z.string().trim().max(120).optional(),
 });
 
 export const updateEquipmentSchema = z.object({
@@ -96,6 +97,10 @@ export const createBookingSchema = z
     delivery_village: z.string().trim().max(120).optional(),
     intended_use: z.enum(INTENDED_USE_OPTIONS).optional(),
     notes: z.string().trim().max(500).optional(),
+    include_operator: z.boolean().optional(),
+    include_fuel: z.boolean().optional(),
+    estimated_distance_km: z.coerce.number().min(0).max(200).optional(),
+    disclosed_additional_fee_inr: z.coerce.number().min(0).max(50000).optional(),
   })
   .superRefine((data, ctx) => {
     if (
@@ -161,6 +166,11 @@ export const aiActivityPlanSchema = z.object({
   activity: z.string().trim().min(1).max(120).default("Paddy field preparation"),
   farmSizeAcres: z.coerce.number().min(0.1).max(1000).default(2.5),
   district: z.string().trim().min(2).max(80).default("Thanjavur"),
+  plannedDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Planned date must be YYYY-MM-DD.")
+    .optional(),
+  budget: z.coerce.number().min(0).max(500000).optional(),
 });
 
 export const aiVoiceSchema = z.object({

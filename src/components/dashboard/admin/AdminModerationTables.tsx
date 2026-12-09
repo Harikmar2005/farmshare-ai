@@ -1,5 +1,6 @@
 import { StatusPill } from "../../ui/StatusPill.tsx";
 import { BookingTable } from "../BookingTable.tsx";
+import { AdminAuditLogsTable, AdminDisputesTable } from "./AdminDisputesAndAuditTab.tsx";
 import type { AdminOverviewData, AdminTab } from "./types.ts";
 
 /** Props for AdminModerationTables tabbed governance panel. */
@@ -10,10 +11,16 @@ export interface AdminModerationTablesProps {
   onVerifyOwner: (ownerUserId: number, decision: "approved" | "rejected") => Promise<void>;
   onResolveReport: (id: number, status: string, flagEquipment: boolean) => Promise<void>;
   onEquipStatus: (id: number, status: string) => Promise<void>;
+  onVerifyEquipDoc?: (id: number, decision: "verified" | "rejected") => Promise<void>;
+  onResolveDispute?: (
+    id: number,
+    status: "investigating" | "resolved" | "dismissed",
+    resolutionNote: string
+  ) => Promise<void>;
   onToggleUser: (id: number, currentActive: number) => Promise<void>;
 }
 
-/** Tabbed admin tables for verifications, reports, equipment moderation, users, and bookings. */
+/** Tabbed admin tables for verifications, reports, disputes, equipment docs, users, bookings, and audit logs. */
 export function AdminModerationTables({
   tab,
   onTabChange,
@@ -21,14 +28,20 @@ export function AdminModerationTables({
   onVerifyOwner,
   onResolveReport,
   onEquipStatus,
+  onVerifyEquipDoc,
+  onResolveDispute,
   onToggleUser,
 }: AdminModerationTablesProps) {
+  const disputes = overview.disputes || [];
+  const auditLogs = overview.audit_logs || [];
   const tabs: Array<{ id: AdminTab; label: string }> = [
     { id: "verifications", label: `Owner Verifications (${overview.verifications.length})` },
     { id: "reports", label: `Reported Listings (${overview.reports.length})` },
+    { id: "disputes", label: `Disputes (${disputes.length})` },
     { id: "equipment", label: `Equipment (${overview.equipment.length})` },
     { id: "users", label: `Users (${overview.users.length})` },
     { id: "bookings", label: `Bookings (${overview.bookings.length})` },
+    { id: "audit", label: `Audit Logs (${auditLogs.length})` },
   ];
 
   return (
@@ -152,14 +165,18 @@ export function AdminModerationTables({
           </table>
         )}
 
+        {tab === "disputes" && onResolveDispute && (
+          <AdminDisputesTable disputes={disputes} onResolveDispute={onResolveDispute} />
+        )}
+
         {tab === "equipment" && (
           <table className="w-full text-left text-xs">
             <thead className="border-b border-slate-200 text-slate-600">
               <tr>
                 <th className="py-2 pr-4">Equipment</th>
-                <th className="py-2 pr-4">Category</th>
                 <th className="py-2 pr-4">Owner</th>
                 <th className="py-2 pr-4">Rate</th>
+                <th className="py-2 pr-4">Docs</th>
                 <th className="py-2 pr-4">Status</th>
                 <th className="py-2 text-right">Moderation</th>
               </tr>
@@ -167,16 +184,42 @@ export function AdminModerationTables({
             <tbody className="divide-y divide-slate-100">
               {overview.equipment.map((eq) => (
                 <tr key={eq.id}>
-                  <td className="py-3 pr-4 font-semibold text-slate-900">{eq.name}</td>
-                  <td className="py-3 pr-4 text-slate-600">{eq.category_name}</td>
+                  <td className="py-3 pr-4">
+                    <div className="font-semibold text-slate-900">{eq.name}</div>
+                    <div className="text-slate-600">{eq.category_name}</div>
+                  </td>
                   <td className="py-3 pr-4 text-slate-600">
                     {eq.owner_name} · {eq.district}
                   </td>
                   <td className="py-3 pr-4 font-mono tabular-nums">₹{eq.price_per_hour}/hr</td>
+                  <td className="py-3 pr-4 space-y-1">
+                    <StatusPill status={eq.doc_verification_status || "unverified"} />
+                    {eq.doc_reference && (
+                      <div className="font-mono text-[11px] text-slate-600">{eq.doc_reference}</div>
+                    )}
+                  </td>
                   <td className="py-3 pr-4">
                     <StatusPill status={eq.status} />
                   </td>
-                  <td className="py-3 text-right space-x-2">
+                  <td className="py-3 text-right space-x-1.5 whitespace-nowrap">
+                    {onVerifyEquipDoc && eq.doc_reference && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void onVerifyEquipDoc(eq.id, "verified")}
+                          className="px-2 py-1 bg-[#DCFCE7] text-[#14532D] font-medium rounded cursor-pointer"
+                        >
+                          Verify Doc
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void onVerifyEquipDoc(eq.id, "rejected")}
+                          className="px-2 py-1 bg-amber-50 text-amber-800 rounded cursor-pointer"
+                        >
+                          Reject Doc
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       onClick={() => void onEquipStatus(eq.id, "active")}
@@ -236,6 +279,8 @@ export function AdminModerationTables({
         )}
 
         {tab === "bookings" && <BookingTable bookings={overview.bookings} />}
+
+        {tab === "audit" && <AdminAuditLogsTable logs={auditLogs} />}
       </div>
     </div>
   );

@@ -1,5 +1,8 @@
+import { apiFetch } from "../../lib/api.ts";
+import { formatInr } from "../../lib/formatters.ts";
 import type { EquipmentAlternative } from "../../types.ts";
 import type { EquipmentDetailResponse } from "./types.ts";
+import type { useBookingCostAndGroup } from "./useBookingCostAndGroup.ts";
 
 function isEquipmentAlternative(item: unknown): item is EquipmentAlternative {
   return (
@@ -83,4 +86,69 @@ export function estimateBookingTotal(
   if (!equipment) return 0;
   const rate = durationType === "hours" ? equipment.price_per_hour : equipment.price_per_day;
   return rate * durationValue;
+}
+
+export interface SubmitBookingRequestParams {
+  equipmentId: number;
+  distanceKm: number;
+  bookingDate: string;
+  durationType: "hours" | "days";
+  durationValue: number;
+  fulfillment: "Pickup" | "Delivery";
+  deliveryVillage: string;
+  intendedUse: string;
+  notes: string;
+  userRole: string;
+  costAndGroup: ReturnType<typeof useBookingCostAndGroup>;
+}
+
+/** Submits either a community group booking or a solo booking request and returns user confirmation copy. */
+export async function submitSoloOrGroupRequest(p: SubmitBookingRequestParams): Promise<string> {
+  const deliveryField =
+    p.fulfillment === "Delivery" ? { delivery_village: p.deliveryVillage.trim() } : {};
+  if (p.costAndGroup.groupEnabled && p.userRole === "farmer") {
+    const res = await apiFetch<{
+      id: number;
+      estimated_total: number;
+      per_participant_share_inr: number;
+    }>("/api/group-bookings", {
+      method: "POST",
+      body: JSON.stringify({
+        equipment_id: p.equipmentId,
+        booking_date: p.bookingDate,
+        duration_type: p.durationType,
+        duration_value: p.durationValue,
+        fulfillment: p.fulfillment,
+        ...deliveryField,
+        intended_use: p.intendedUse,
+        min_participants: p.costAndGroup.minParticipants,
+        participant_farmer_ids: p.costAndGroup.selectedFarmerIds,
+        include_operator: p.costAndGroup.includeOperator,
+        include_fuel: p.costAndGroup.includeFuel,
+        estimated_distance_km: p.distanceKm,
+        notes: p.notes,
+      }),
+    });
+    return `Group booking #${res.id} opened (est. share ${formatInr(res.per_participant_share_inr)}/farmer). Check your Farmer Dashboard Group Bookings tab.`;
+  }
+
+  const res = await apiFetch<{ id: number; total_price: number }>("/api/bookings", {
+    method: "POST",
+    dedupeKey: `book:${p.equipmentId}:${p.bookingDate}:${p.durationType}:${p.durationValue}:${p.fulfillment}`,
+    body: JSON.stringify({
+      equipment_id: p.equipmentId,
+      booking_date: p.bookingDate,
+      duration_type: p.durationType,
+      duration_value: p.durationValue,
+      fulfillment: p.fulfillment,
+      ...deliveryField,
+      intended_use: p.intendedUse,
+      include_operator: p.costAndGroup.includeOperator,
+      include_fuel: p.costAndGroup.includeFuel,
+      estimated_distance_km: p.distanceKm,
+      disclosed_additional_fee_inr: p.costAndGroup.disclosedFee,
+      notes: p.notes,
+    }),
+  });
+  return `Simulated booking #${res.id} sent for ${formatInr(res.total_price)}. Owner will review shortly.`;
 }

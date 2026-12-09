@@ -1,6 +1,7 @@
-import type { BookingRecord } from "../../../types.ts";
+import type { AuditLogRecord, BookingDisputeRecord, BookingRecord } from "../../../types.ts";
 
-export type AdminTab = "verifications" | "reports" | "equipment" | "users" | "bookings";
+export type AdminTab =
+  "verifications" | "reports" | "disputes" | "equipment" | "users" | "bookings" | "audit";
 
 /** Admin dashboard overview response payload. */
 export interface AdminOverviewData {
@@ -11,6 +12,7 @@ export interface AdminOverviewData {
     total_bookings: number;
     pending_verifications: number;
     open_reports: number;
+    open_disputes?: number;
   };
   users: Array<{
     id: number;
@@ -38,6 +40,8 @@ export interface AdminOverviewData {
     details: string;
     status: string;
   }>;
+  disputes?: BookingDisputeRecord[];
+  audit_logs?: AuditLogRecord[];
   equipment: Array<{
     id: number;
     name: string;
@@ -46,6 +50,8 @@ export interface AdminOverviewData {
     district: string;
     price_per_hour: number;
     status: string;
+    doc_reference?: string;
+    doc_verification_status?: string;
   }>;
   bookings: BookingRecord[];
   category_breakdown: Array<{ name: string; count: number }>;

@@ -22,6 +22,8 @@ export interface VoiceResponse {
   ai_mode: string;
   language: "ta" | "en";
   detected_district: string;
+  detected_acres?: number | null;
+  detected_crop?: string | null;
   reply: string;
   booking_steps: string[];
   equipment: VoiceMatch[];

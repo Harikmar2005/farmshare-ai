@@ -7,6 +7,16 @@ import type { AiRecommendationItem } from "../../types.ts";
 export interface AiMatcherResultData {
   ai_mode: "gemini" | "fallback";
   summary: string;
+  confidence_level?: "high" | "medium" | "low";
+  confidence_reason?: string;
+  missing_info_warnings?: string[];
+  cost_comparison?: Array<{
+    equipment_id: number;
+    name: string;
+    base_rental_inr: number;
+    total_estimated_inr: number;
+  }>;
+  alternatives?: AiRecommendationItem[];
   recommendations: AiRecommendationItem[];
 }
 

@@ -81,6 +81,38 @@ export function useAdminDashboard(refreshSignal: number) {
     }
   };
 
+  const handleVerifyEquipDoc = async (id: number, decision: "verified" | "rejected") => {
+    setAdminError("");
+    try {
+      await apiFetch(`/api/admin/equipment/${id}/verification`, {
+        method: "PATCH",
+        body: JSON.stringify({ decision }),
+      });
+      reloadAdmin();
+    } catch (err) {
+      setAdminError(
+        err instanceof Error ? err.message : "Failed to review equipment registration document."
+      );
+    }
+  };
+
+  const handleResolveDispute = async (
+    id: number,
+    status: "investigating" | "resolved" | "dismissed",
+    resolutionNote: string
+  ) => {
+    setAdminError("");
+    try {
+      await apiFetch(`/api/admin/disputes/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, resolution_note: resolutionNote }),
+      });
+      reloadAdmin();
+    } catch (err) {
+      setAdminError(err instanceof Error ? err.message : "Failed to update dispute status.");
+    }
+  };
+
   return {
     tab,
     setTab,
@@ -92,5 +124,7 @@ export function useAdminDashboard(refreshSignal: number) {
     handleResolveReport,
     handleToggleUser,
     handleEquipStatus,
+    handleVerifyEquipDoc,
+    handleResolveDispute,
   };
 }

@@ -36,6 +36,7 @@ export const EquipmentGridCard = memo(function EquipmentGridCard({
           <div className="flex items-center justify-between gap-2 text-xs text-slate-600">
             <span className="truncate">
               {item.category_name} · {item.condition}
+              {item.doc_verification_status === "verified" ? " · RC Verified" : ""}
             </span>
             <span className="inline-flex items-center gap-1 font-mono tabular-nums text-slate-800 shrink-0">
               <Star className="w-3.5 h-3.5 text-amber-600" aria-hidden="true" />

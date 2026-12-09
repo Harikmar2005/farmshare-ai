@@ -1,10 +1,17 @@
 import type {
   BookingFulfillment,
   BookingStatus,
+  CostBreakdownLineItem,
+  DisputeCategory,
+  DisputeStatus,
+  DocVerificationStatus,
   EquipmentCondition,
   EquipmentStatus,
+  GroupBookingStatus,
+  GroupParticipantStatus,
   IntendedUse,
   PaginationMeta,
+  RentalCostBreakdown,
   ScoreBreakdown,
   UserRole,
 } from "../shared/types.ts";
@@ -12,10 +19,17 @@ import type {
 export type {
   BookingFulfillment,
   BookingStatus,
+  CostBreakdownLineItem,
+  DisputeCategory,
+  DisputeStatus,
+  DocVerificationStatus,
   EquipmentCondition,
   EquipmentStatus,
+  GroupBookingStatus,
+  GroupParticipantStatus,
   IntendedUse,
   PaginationMeta,
+  RentalCostBreakdown,
   ScoreBreakdown,
   UserRole,
 };
@@ -113,6 +127,8 @@ export interface EquipmentItem {
   owner_name: string;
   business_name: string;
   verification_status: string;
+  doc_reference?: string;
+  doc_verification_status?: DocVerificationStatus;
   rating_avg: number;
   total_reviews: number;
   distance_km?: number;
@@ -146,6 +162,10 @@ export interface BookingRecord {
   duration_type: "hours" | "days";
   duration_value: number;
   total_price: number;
+  cost_breakdown?: RentalCostBreakdown | null;
+  cost_breakdown_json?: string | null;
+  payment_sandbox_status?: string;
+  payment_sandbox_ref?: string | null;
   fulfillment?: BookingFulfillment;
   delivery_village?: string | null;
   intended_use?: string | null;
@@ -165,6 +185,16 @@ export interface BookingRecord {
   owner_business?: string;
   has_review?: number;
 }
+
+export type {
+  ActivityPlanBudgetAnalysis,
+  AuditLogRecord,
+  BookingDisputeRecord,
+  GroupBookingRecord,
+  GroupParticipantRecord,
+  NearbyFarmerSummary,
+  WeatherForecastAdvisory,
+} from "./extendedTypes.ts";
 
 export interface AiRecommendationItem {
   equipment_id: number;
@@ -206,6 +236,18 @@ export interface ActivityPlanStep {
     price_per_day: number;
     image_url: string;
     distance_km: number;
+    available_on_date?: boolean;
+  }>;
+  alternatives?: Array<{
+    id: number;
+    name: string;
+    tamil_name: string;
+    district: string;
+    price_per_hour: number;
+    price_per_day: number;
+    image_url: string;
+    distance_km: number;
+    available_on_date?: boolean;
   }>;
 }
 

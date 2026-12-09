@@ -1,3 +1,4 @@
+import { compareEquipmentCosts } from "../../shared/costEstimator.ts";
 import { db, DISTRICT_COORDS } from "../db.ts";
 import { callGemini } from "./geminiClient.ts";
 import {
@@ -14,21 +15,21 @@ import {
 
 export type { DbEquipmentRow, MatchRequest, ScoreBreakdown } from "./matchingScoring.ts";
 
-function getUnavailableEquipmentIds(dateStr?: string): Set<number> {
+/** Returns equipment IDs busy via bookings, owner blocks, or confirmed/ready group bookings on dateStr. */
+export function getUnavailableEquipmentIds(dateStr?: string): Set<number> {
   const unavailable = new Set<number>();
   if (!dateStr) return unavailable;
 
   const bookedRows = db
     .prepare(
-      `SELECT equipment_id FROM bookings WHERE booking_date = ? AND status IN ('Pending', 'Accepted')`
+      `SELECT equipment_id FROM bookings WHERE booking_date = ? AND status IN ('Pending', 'Accepted')
+       UNION ALL
+       SELECT equipment_id FROM equipment_availability WHERE blocked_date = ?
+       UNION ALL
+       SELECT equipment_id FROM group_bookings WHERE booking_date = ? AND status IN ('Ready', 'Confirmed')`
     )
-    .all(dateStr) as Array<{ equipment_id: number }>;
+    .all(dateStr, dateStr, dateStr) as Array<{ equipment_id: number }>;
   for (const row of bookedRows) unavailable.add(row.equipment_id);
-
-  const blockedRows = db
-    .prepare(`SELECT equipment_id FROM equipment_availability WHERE blocked_date = ?`)
-    .all(dateStr) as Array<{ equipment_id: number }>;
-  for (const row of blockedRows) unavailable.add(row.equipment_id);
 
   return unavailable;
 }
@@ -106,8 +107,53 @@ function applyAiExplanations(
   }
 }
 
+function computeMatchConfidence(
+  input: MatchRequest,
+  topScore: number,
+  anyAvailable: boolean
+): {
+  confidence_level: "high" | "medium" | "low";
+  confidence_reason: string;
+  missing_info_warnings: string[];
+} {
+  const missing: string[] = [];
+  if (!input.requiredDate) {
+    missing.push("Target booking date not provided — date availability cannot be guaranteed.");
+  }
+  if (!input.budget || input.budget <= 0) {
+    missing.push("Max budget not provided — budget ranking used default mid-range assumptions.");
+  }
+  if (!input.requiredEquipment?.trim()) {
+    missing.push("No preferred machine keyword given — matched broadly by crop and stage.");
+  }
+
+  if (!anyAvailable || topScore < 55) {
+    return {
+      confidence_level: "low",
+      confidence_reason: !anyAvailable
+        ? "Top matches appear occupied on the selected date; review nearby available alternatives."
+        : "Limited exact agronomy match found near your district — review specifications before booking.",
+      missing_info_warnings: missing,
+    };
+  }
+  if (missing.length >= 2 || topScore < 75) {
+    return {
+      confidence_level: "medium",
+      confidence_reason:
+        "Good match score from local listings; adding target date and budget improves precision.",
+      missing_info_warnings: missing,
+    };
+  }
+  return {
+    confidence_level: "high",
+    confidence_reason:
+      "Strong alignment across crop, farming activity, verified availability, proximity, and budget.",
+    missing_info_warnings: missing,
+  };
+}
+
 /**
- * Scores local equipment against 7 agronomy/logistics criteria and enriches explanations with Gemini AI when configured.
+ * Scores local equipment against 7 agronomy criteria with confidence indicators, alternatives, and cost comparison.
  */
 export async function recommendEquipment(input: MatchRequest) {
   const unavailableIds = getUnavailableEquipmentIds(input.requiredDate);
@@ -130,7 +176,37 @@ export async function recommendEquipment(input: MatchRequest) {
   });
 
   const topCandidates = scored.slice(0, 5);
-  const candidateIds = new Set(topCandidates.map((c) => c.equipment_id));
+  const topIds = new Set(topCandidates.map((c) => c.equipment_id));
+  const alternatives = scored
+    .filter((item) => item.available && !topIds.has(item.equipment_id))
+    .slice(0, 3);
+
+  const confidence = computeMatchConfidence(
+    input,
+    topCandidates[0]?.match_score ?? 0,
+    topCandidates.some((c) => c.available)
+  );
+
+  const costComparison = compareEquipmentCosts(
+    topCandidates.map((c) => ({
+      id: c.equipment_id,
+      name: c.name,
+      district: c.district,
+      price_per_hour: c.price_per_hour,
+      price_per_day: c.price_per_day,
+      distance_km: c.distance_km,
+    })),
+    {
+      duration_type: estHours >= 7 ? "days" : "hours",
+      duration_value: estHours >= 7 ? 1 : estHours,
+      fulfillment: "Pickup",
+    }
+  ).map((c) => ({
+    equipment_id: c.id,
+    name: c.name,
+    base_rental_inr: c.breakdown.base_rental_inr,
+    total_estimated_inr: c.breakdown.total_estimated_inr,
+  }));
 
   if (topCandidates.length > 0) {
     const prompt = buildMatchPrompt({
@@ -158,12 +234,15 @@ export async function recommendEquipment(input: MatchRequest) {
     });
 
     if (aiData) {
-      applyAiExplanations(topCandidates, candidateIds, aiData.explanations);
+      applyAiExplanations(topCandidates, topIds, aiData.explanations);
       return {
         ai_mode: "gemini" as const,
         summary:
           aiData.summary ||
           `Top ${topCandidates.length} verified matches near ${input.district} for ${input.cropType} (${input.activity}).`,
+        ...confidence,
+        cost_comparison: costComparison,
+        alternatives,
         recommendations: topCandidates,
       };
     }
@@ -172,6 +251,9 @@ export async function recommendEquipment(input: MatchRequest) {
   return {
     ai_mode: "fallback" as const,
     summary: `Top ${topCandidates.length} database-verified equipment matches near ${input.district} ranked by crop, activity, distance, and budget fit.`,
+    ...confidence,
+    cost_comparison: costComparison,
+    alternatives,
     recommendations: topCandidates,
   };
 }

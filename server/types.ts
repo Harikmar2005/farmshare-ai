@@ -1,8 +1,12 @@
 import type {
   BookingFulfillment,
   BookingStatus,
+  DisputeCategory,
+  DisputeStatus,
+  DocVerificationStatus,
   EquipmentCondition,
   EquipmentStatus,
+  GroupBookingStatus,
   IntendedUse,
   PaginationMeta,
   ScoreBreakdown,
@@ -12,8 +16,12 @@ import type {
 export type {
   BookingFulfillment,
   BookingStatus,
+  DisputeCategory,
+  DisputeStatus,
+  DocVerificationStatus,
   EquipmentCondition,
   EquipmentStatus,
+  GroupBookingStatus,
   IntendedUse,
   PaginationMeta,
   ScoreBreakdown,
@@ -72,6 +80,8 @@ export interface EquipmentQueryRow {
   is_available: number;
   status: EquipmentStatus;
   is_demo: number;
+  doc_reference?: string;
+  doc_verification_status?: DocVerificationStatus;
   owner_name: string;
   business_name: string;
   verification_status: string;
@@ -88,6 +98,9 @@ export interface BookingRow {
   duration_type: "hours" | "days";
   duration_value: number;
   total_price: number;
+  cost_breakdown_json?: string | null;
+  payment_sandbox_status?: string;
+  payment_sandbox_ref?: string | null;
   fulfillment: BookingFulfillment;
   delivery_village: string | null;
   intended_use: string | null;

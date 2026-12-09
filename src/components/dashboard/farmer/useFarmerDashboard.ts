@@ -2,8 +2,10 @@ import { type FormEvent, useEffect, useState } from "react";
 
 import { apiFetch } from "../../../lib/api.ts";
 import {
+  type BookingDisputeRecord,
   type BookingRecord,
   type EquipmentItem,
+  type GroupBookingRecord,
   isFarmerProfile,
   type UserAccount,
 } from "../../../types.ts";
@@ -14,7 +16,7 @@ interface UseFarmerDashboardParams {
   onUserUpdated: (user: UserAccount) => void;
 }
 
-/** Manages farmer bookings, nearby recommendations, profile updates, and booking reviews. */
+/** Manages farmer bookings, group rentals, disputes, nearby equipment, profile updates, and reviews. */
 export function useFarmerDashboard({
   user,
   refreshSignal,
@@ -22,6 +24,8 @@ export function useFarmerDashboard({
 }: UseFarmerDashboardParams) {
   const profile = isFarmerProfile(user.profile) ? user.profile : null;
   const [bookings, setBookings] = useState<BookingRecord[]>([]);
+  const [groupBookings, setGroupBookings] = useState<GroupBookingRecord[]>([]);
+  const [disputes, setDisputes] = useState<BookingDisputeRecord[]>([]);
   const [nearby, setNearby] = useState<EquipmentItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -35,6 +39,11 @@ export function useFarmerDashboard({
   const [reviewBookingId, setReviewBookingId] = useState<number | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
+
+  const [disputeBookingId, setDisputeBookingId] = useState<number | null>(null);
+  const [disputeCategory, setDisputeCategory] = useState("Billing or fee mismatch");
+  const [disputeDescription, setDisputeDescription] = useState("");
+
   const [actionError, setActionError] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -47,11 +56,15 @@ export function useFarmerDashboard({
       apiFetch<{ equipment: EquipmentItem[] }>(
         `/api/equipment?nearDistrict=${encodeURIComponent(farmerDistrict)}&sort=distance`
       ),
+      apiFetch<{ group_bookings: GroupBookingRecord[] }>("/api/group-bookings"),
+      apiFetch<{ disputes: BookingDisputeRecord[] }>("/api/disputes"),
     ])
-      .then(([bRes, eRes]) => {
+      .then(([bRes, eRes, gRes, dRes]) => {
         if (!active) return;
         setBookings(bRes.bookings);
         setNearby(eRes.equipment.slice(0, 4));
+        setGroupBookings(gRes.group_bookings || []);
+        setDisputes(dRes.disputes || []);
       })
       .catch((err) => {
         if (active) {
@@ -78,6 +91,55 @@ export function useFarmerDashboard({
       reloadFarmerData();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : "Could not cancel booking.");
+    }
+  };
+
+  const handleGroupRespond = async (
+    groupId: number,
+    decision: "Accepted" | "Declined" | "Cancelled"
+  ) => {
+    setActionError("");
+    try {
+      await apiFetch(`/api/group-bookings/${groupId}/respond`, {
+        method: "POST",
+        body: JSON.stringify({ decision }),
+      });
+      reloadFarmerData();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not update group participation.");
+    }
+  };
+
+  const handleCancelGroup = async (groupId: number) => {
+    setActionError("");
+    try {
+      await apiFetch(`/api/group-bookings/${groupId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ action: "cancel" }),
+      });
+      reloadFarmerData();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not cancel group booking.");
+    }
+  };
+
+  const handleSubmitDispute = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!disputeBookingId) return;
+    setActionError("");
+    try {
+      await apiFetch(`/api/bookings/${disputeBookingId}/disputes`, {
+        method: "POST",
+        body: JSON.stringify({
+          category: disputeCategory,
+          description: disputeDescription,
+        }),
+      });
+      setDisputeBookingId(null);
+      setDisputeDescription("");
+      reloadFarmerData();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Could not raise booking dispute.");
     }
   };
 
@@ -133,6 +195,8 @@ export function useFarmerDashboard({
     loading,
     upcoming,
     history,
+    groupBookings,
+    disputes,
     editingProfile,
     toggleEditingProfile: () => setEditingProfile((prev) => !prev),
     district,
@@ -150,8 +214,17 @@ export function useFarmerDashboard({
     setReviewRating,
     reviewComment,
     setReviewComment,
+    disputeBookingId,
+    setDisputeBookingId,
+    disputeCategory,
+    setDisputeCategory,
+    disputeDescription,
+    setDisputeDescription,
     actionError,
     handleCancelBooking,
+    handleGroupRespond,
+    handleCancelGroup,
+    handleSubmitDispute,
     handleSubmitReview,
     handleSaveProfile,
   };

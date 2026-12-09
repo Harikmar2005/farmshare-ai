@@ -40,7 +40,10 @@ FarmShare AI is a full-stack, AI-powered community agricultural equipment sharin
 | **Tamil & English Voice Assistant**         | `POST /api/ai/voice` (`server/ai.ts`, `ta-IN`/`en-IN`)                                  | `FarmVoiceAssistant.tsx` (Web Speech + text + visual captions)                   |
 | **Conflict-Free Booking & Pickup/Delivery** | `POST /api/bookings` (atomic SQL tx, `fulfillment`, `delivery_village`, `intended_use`) | `EquipmentModal.tsx` (bilingual form), `FarmerDashboard.tsx`, `BookingTable.tsx` |
 | **Unavailable-Date Nearby Alternatives**    | `GET /api/equipment/:id/alternatives`, `409` conflict `alternatives` payload            | `EquipmentModal.tsx` (`aria-live` bilingual _Similar equipment nearby_ panel)    |
+| **Transparent Cost & Community Groups**     | `shared/costEstimator.ts`, `/api/group-bookings`, `GET /api/farmers/nearby`             | `CostEstimatorPanel.tsx`, `GroupBookingFields.tsx`, `FarmerGroupBookingsSection` |
+| **Live Weather Farming Advisory**           | `GET /api/weather` (`weatherService.ts` + Open-Meteo proxy + fallback)                  | `WeatherContextBanner.tsx` (in Equipment Modal & Activity Planner)               |
 | **Contact Privacy & Conditional Reveal**    | `GET /api/bookings`, `GET /api/bookings/:id`, phone stripped on public endpoints        | `FarmerDashboard.tsx` (`tel:` Call link only when `Accepted` / `Completed`)      |
+| **Disputes, Doc Verification & Audit Logs** | `/api/disputes`, `/api/equipment/:id/verification`, `/api/admin/audit-logs`             | `FarmerDisputesSection`, `OwnerFleetTable` (RC Verify), `AdminDisputesAndAudit`  |
 | **Owner Verification, Reviews & Admin**     | `owner.routes.ts`, `reviews.routes.ts`, `adminService.ts`                               | `OwnerDashboard.tsx`, `AdminDashboard.tsx` (approve, flag, toggle active)        |
 
 ---
@@ -50,7 +53,7 @@ FarmShare AI is a full-stack, AI-powered community agricultural equipment sharin
 ```text
 +-------------------------------------------------------------------------+
 |                   Shared Domain Layer (/shared)                         |
-|  shared/{constants.ts, types.ts, formatters.ts} (INR, ISO dates, enums) |
+|  shared/{constants.ts, types.ts, formatters.ts, costEstimator.ts}           |
 +------------------------------------+------------------------------------+
                                      │
           +--------------------------+--------------------------+
@@ -62,12 +65,12 @@ FarmShare AI is a full-stack, AI-powered community agricultural equipment sharin
 |  ├── lib/{api.ts, formatters.ts,      | |  ├── middleware/{security,            |
 |  │       useFocusTrap.ts}             | |  │     errorHandler, requestLogger}   |
 |  └── components/                      | |  ├── auth.ts (1d JWT + Zod + bcrypt)  |
-|      ├── ui/{Button, Badge, ...}      | |  ├── db.ts (SQLite WAL + Haversine)   |
+|      ├── ui/{Button, Badge, ...}      | |  ├── db.ts + dbMigrations.ts (SQLite) |
 |      ├── marketplace/{Filters, ...}   | |  ├── lib/{cache.ts, imageMetadata}  |
-|      ├── equipment/{BookingForm, ...} | |  ├── ai/{matching, matchingScoring,   |
-|      ├── ai/, voice/, auth/           | |  │     activityPlan, voice, gemini}   |
-|      └── dashboard/{farmer/, admin/,  | |  ├── services/{auth, booking, owner,  |
-|          OwnerDashboard, StatCard}    | |  │     admin, equipment/*}            |
+|      ├── equipment/{CostEstimator,...}| |  ├── ai/{matching, matchingScoring,   |
+|      ├── activity/, ai/, voice/, auth/| |  │     activityPlan, voice, gemini}   |
+|      └── dashboard/{farmer/, admin/,  | |  ├── services/{auth, booking, group,  |
+|          Owner*, StatCard}            | |  │     dispute, weather, audit, ...}  |
 |                                       | |  └── seed/{categories, users, ...}    |
 +---------------------------------------+ +---------------------------------------+
 ```
@@ -114,7 +117,13 @@ npm start
 - `ALLOWED_ORIGINS` — Optional comma-separated list of trusted CORS origins.
 - `ENABLE_DEMO_LOGIN` — Set to `"true"` to enable `GET /api/auth/demo-accounts` and `POST /api/auth/demo-login`. Defaults to enabled only when `NODE_ENV !== "production"`; returns `404` when disabled.
 - `ENABLE_DEMO_ADMIN` — Set to `"true"` to allow `demo-login` (and demo account listing) for seeded admin accounts. Disabled by default even in development.
+- `ENABLE_PAYMENT_SANDBOX` — Set to `"true"` to enable simulated booking test references on `POST /api/bookings/:id/payment-sandbox`. Disabled by default (`403 PAYMENT_SANDBOX_DISABLED`); never accepts or stores real card data.
+- `DISABLE_EXTERNAL_WEATHER` — Set to `"true"` to bypass external Open-Meteo requests and return the graceful unavailable advisory response immediately (useful in air-gapped CI/tests).
 - `ADMIN_PASSCODE` — Optional passcode for platform admin setup.
+
+### Database Migrations & Rollback Safety
+
+- Schema upgrades run idempotently through `schema_migrations` in `server/dbMigrations.ts` inside SQLite transactions. Back up `farmshare.db` (`sqlite3 farmshare.db ".backup farmshare.bak.db"`) before production upgrades; restoring the snapshot cleanly rolls back schema additions.
 
 ### Security Hardening Highlights
 
@@ -167,22 +176,37 @@ npm run test:e2e       # Playwright Chromium E2E, keyboard nav, and @axe-core/pl
 | `/api/bookings/:id`                     | `GET`        | Bearer       | Inspect single booking (participant/Admin only); conditional phone reveal                      |
 | `/api/bookings`                         | `POST`       | Farmer/Admin | Submit booking with Pickup/Delivery, intended use, conflict guard, and `409` alternatives      |
 | `/api/bookings/:id/status`              | `PATCH`      | Role-checked | Accept, Reject, Complete (Owner/Admin) or Cancel (Farmer/Owner/Admin)                          |
+| `/api/weather`                          | `GET`        | Public       | District & optional `?date=` weather advisory (`Open-Meteo` proxy + safe fallback)             |
+| `/api/farmers/nearby`                   | `GET`        | Bearer       | List non-PII active farmers in district (`full_name`, `district`, `village`, no phones/emails) |
+| `/api/group-bookings`                   | `GET/POST`   | Farmer/Owner | List farmer/owner/district group rentals or create shared group booking with share split       |
+| `/api/group-bookings/:id/respond`       | `POST`       | Farmer       | Join, accept, decline, or leave a group booking (`Open` <-> `Ready` quorum transition)         |
+| `/api/group-bookings/:id/status`        | `PATCH`      | Role-checked | Owner/Admin `confirm` (requires quorum `Ready`) or Organizer/Owner/Admin `cancel`              |
+| `/api/bookings/:id/disputes`            | `POST`       | Participant  | File booking dispute (`Accepted`/`Completed` bookings only)                                    |
+| `/api/disputes`                         | `GET`        | Bearer       | View own disputes (or all disputes for Admin)                                                  |
+| `/api/bookings/:id/payment-sandbox`     | `POST`       | Farmer/Admin | Generate simulated payment reference only when `ENABLE_PAYMENT_SANDBOX=true` (zero card PII)   |
+| `/api/equipment/:id/verification`       | `PATCH`      | Owner/Admin  | Submit equipment RC/serial document reference (`Pending` verification queue)                   |
 | `/api/reviews`                          | `POST`       | Farmer       | Submit 1–5 star review (strictly after booking status is `Completed`)                          |
 | `/api/reports`                          | `POST`       | Bearer       | Report a listing issue to Admin                                                                |
 | `/api/owner/overview`                   | `GET`        | Owner/Admin  | Owner KPIs, fleet, bookings, monthly chart                                                     |
 | `/api/admin/overview`                   | `GET`        | Admin        | Platform totals, verifications, reports, analytics                                             |
 | `/api/admin/verifications/:ownerUserId` | `PATCH`      | Admin        | Approve or reject owner verification                                                           |
+| `/api/admin/equipment/:id/verification` | `PATCH`      | Admin        | Verify or reject owner-submitted machinery document reference (recorded in audit logs)         |
+| `/api/admin/disputes/:id`               | `PATCH`      | Admin        | Move booking dispute to `Investigating`, `Resolved`, or `Dismissed`                            |
+| `/api/admin/audit-logs`                 | `GET`        | Admin        | Read immutable operational `audit_logs` trail                                                  |
 | `/api/admin/reports/:id`                | `PATCH`      | Admin        | Resolve/dismiss report or flag equipment                                                       |
 | `/api/admin/users/:id/status`           | `PATCH`      | Admin        | Activate or deactivate non-admin user accounts                                                 |
 | `/api/admin/equipment/:id/status`       | `PATCH`      | Admin        | Set listing status (`active`, `paused`, or `flagged`)                                          |
-| `/api/ai/match`                         | `POST`       | Public       | AI Equipment Matching Engine (`0–100` scores)                                                  |
-| `/api/ai/activity-plan`                 | `POST`       | Public       | "What Equipment Do I Need?" sequence planner                                                   |
-| `/api/ai/voice`                         | `POST`       | Public       | Farm Voice AI (Tamil & English assistant)                                                      |
+| `/api/ai/match`                         | `POST`       | Public       | AI Equipment Matching Engine (`0–100` scores, `confidence_level`, `missing_info_warnings`)     |
+| `/api/ai/activity-plan`                 | `POST`       | Public       | Stage mechanization planner (`plannedDate`, `budgetInr`, `budget_analysis`, disclaimer)        |
+| `/api/ai/voice`                         | `POST`       | Public       | Farm Voice AI (Tamil & English assistant with parsed `detected_crop` & `detected_acres`)       |
 
 ---
 
-## Future Roadmap
+## Implemented vs. Simulated / Planned Boundaries
 
-- **UPI / Payment Gateway Settlement**: Replace simulated rental booking confirmation with UPI / Razorpay escrow settlement and automated owner payouts upon `Completed` status.
-- **Automated Tamil SMS & WhatsApp Alerts**: Send localized `ta-IN` booking confirmations, pickup reminders, and cancellation notifications via SMS/WhatsApp for feature-phone farmers.
-- **Offline-First PWA Background Sync**: Add Service Worker catalog caching and IndexedDB booking-request queueing so farmers in low-signal fields can draft requests offline and sync automatically when connectivity returns.
+- **Fully Implemented & Persisted in SQLite**: User auth (`1d` JWT + `token_version` + account lockout + persistent rate limiter), 8 categories & 28 listings with Haversine search, conflict-locked bookings + `409` alternatives, community group bookings & quorum confirmation, cost breakdowns, pickup/delivery fulfillment, conditional phone privacy, disputes, owner & equipment document verification moderation, reviews, notifications, immutable `audit_logs`, AI matcher/planner/voice (Gemini + deterministic fallback), and live Open-Meteo weather advisories with safe fallback.
+- **Explicitly Simulated / Gated**: Bookings clearly note _"Simulated Demo Booking — No real payment is processed online"_, and `POST /api/bookings/:id/payment-sandbox` is disabled (`403`) unless `ENABLE_PAYMENT_SANDBOX=true` (and rejects card numbers/CVVs).
+- **Future Roadmap**:
+  - **UPI / Razorpay Escrow Settlement**: Replace simulated rental booking confirmation with live UPI escrow settlement and automated owner payouts upon `Completed` status.
+  - **Automated Tamil SMS & WhatsApp Alerts**: Send localized `ta-IN` booking confirmations, pickup reminders, and cancellation notifications via SMS/WhatsApp for feature-phone farmers.
+  - **Offline-First PWA Background Sync**: Add Service Worker catalog caching and IndexedDB booking-request queueing so farmers in low-signal fields can draft requests offline and sync automatically when connectivity returns.

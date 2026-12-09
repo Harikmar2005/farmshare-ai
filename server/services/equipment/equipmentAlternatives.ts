@@ -98,6 +98,10 @@ export function getNearbyEquipmentAlternatives(
            SELECT 1 FROM bookings b
            WHERE b.equipment_id = e.id AND b.booking_date = ? AND b.status IN ('Pending', 'Accepted')
          )
+         AND NOT EXISTS (
+           SELECT 1 FROM group_bookings gb
+           WHERE gb.equipment_id = e.id AND gb.booking_date = ? AND gb.status IN ('Ready', 'Confirmed')
+         )
        ORDER BY distance_km ASC, e.id ASC
        LIMIT 4`
     )
@@ -106,6 +110,7 @@ export function getNearbyEquipmentAlternatives(
       source.longitude,
       source.category_id,
       source.id,
+      targetDate,
       targetDate,
       targetDate
     ) as Array<Omit<EquipmentAlternativeItem, "next_available_date">>;

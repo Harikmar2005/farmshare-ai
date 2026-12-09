@@ -47,14 +47,64 @@ export function AiMatcherResults({
 
   if (!result) return null;
 
+  const confidenceBadge =
+    result.confidence_level === "high"
+      ? "bg-[#DCFCE7] text-[#14532D]"
+      : result.confidence_level === "medium"
+        ? "bg-amber-50 text-amber-800 border border-amber-200"
+        : "bg-slate-100 text-slate-700";
+
   return (
     <>
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-        <p className="text-sm text-slate-800">{result.summary}</p>
-        <span className="text-xs font-mono text-slate-600 shrink-0">
-          {result.ai_mode === "gemini" ? "Gemini Agronomy Engine" : "Deterministic Matcher"}
-        </span>
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <p className="text-sm text-slate-800">{result.summary}</p>
+          <div className="flex items-center gap-2 shrink-0">
+            {result.confidence_level && (
+              <span
+                className={`px-2 py-0.5 rounded text-xs font-semibold capitalize ${confidenceBadge}`}
+              >
+                {result.confidence_level} confidence
+              </span>
+            )}
+            <span className="text-xs font-mono text-slate-600">
+              {result.ai_mode === "gemini" ? "Gemini Agronomy Engine" : "Deterministic Matcher"}
+            </span>
+          </div>
+        </div>
+        {result.confidence_reason && (
+          <p className="text-xs text-slate-600">{result.confidence_reason}</p>
+        )}
+        {result.missing_info_warnings && result.missing_info_warnings.length > 0 && (
+          <div className="p-2.5 rounded-lg bg-[#F8FAF5] border border-slate-200 text-xs text-slate-700 space-y-0.5">
+            <div className="font-semibold text-slate-800">Input Completeness Notes:</div>
+            {result.missing_info_warnings.map((w, idx) => (
+              <div key={idx}>• {w}</div>
+            ))}
+          </div>
+        )}
       </div>
+
+      {result.cost_comparison && result.cost_comparison.length > 1 && (
+        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2">
+          <div className="text-xs font-semibold text-slate-800">
+            Quick Pickup Cost Comparison (Top Candidates)
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            {result.cost_comparison.slice(0, 3).map((item) => (
+              <div
+                key={item.equipment_id}
+                className="p-2.5 rounded-lg bg-[#F8FAF5] border border-slate-200 flex items-center justify-between gap-2"
+              >
+                <span className="font-medium text-slate-900 truncate">{item.name}</span>
+                <span className="font-mono tabular-nums font-bold text-[#14532D] shrink-0">
+                  {formatInr(item.total_estimated_inr)}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="space-y-4">
         {result.recommendations.map((rec, idx) => (
@@ -147,6 +197,36 @@ export function AiMatcherResults({
           </article>
         ))}
       </div>
+
+      {result.alternatives && result.alternatives.length > 0 && (
+        <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5">
+          <div className="text-xs font-semibold text-slate-800">
+            Nearby Backup Alternatives Available on Selected Date
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {result.alternatives.map((alt) => (
+              <div
+                key={alt.equipment_id}
+                className="p-3 rounded-lg bg-[#F8FAF5] border border-slate-200 flex items-center justify-between gap-2"
+              >
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-900 truncate">{alt.name}</div>
+                  <div className="text-[11px] text-slate-600 font-mono tabular-nums">
+                    {alt.district} · {alt.distance_km} km · ₹{alt.price_per_hour}/hr
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onSelectEquipment(alt.equipment_id)}
+                  className="px-2.5 py-1 bg-[#15803D] text-white text-xs font-semibold rounded shrink-0 cursor-pointer"
+                >
+                  Inspect
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </>
   );
 }

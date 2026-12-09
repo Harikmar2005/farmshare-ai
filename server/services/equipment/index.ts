@@ -8,6 +8,7 @@ export {
   createEquipmentReport,
   createReview,
   deleteEquipmentListing,
+  submitEquipmentDocVerification,
   updateEquipmentAvailability,
   type UpdateEquipmentInput,
   updateEquipmentListing,

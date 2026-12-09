@@ -126,6 +126,22 @@ export function EquipmentModal({
               notes={state.notes}
               onNotesChange={state.setNotes}
               estimatedPrice={state.estimatedPrice}
+              costAndGroup={{
+                breakdown: state.costAndGroup.breakdown,
+                includeOperator: state.costAndGroup.includeOperator,
+                onIncludeOperatorChange: state.costAndGroup.setIncludeOperator,
+                includeFuel: state.costAndGroup.includeFuel,
+                onIncludeFuelChange: state.costAndGroup.setIncludeFuel,
+                disclosedFee: state.costAndGroup.disclosedFee,
+                onDisclosedFeeChange: state.costAndGroup.setDisclosedFee,
+                groupEnabled: state.costAndGroup.groupEnabled,
+                onGroupEnabledChange: state.costAndGroup.setGroupEnabled,
+                minParticipants: state.costAndGroup.minParticipants,
+                onMinParticipantsChange: state.costAndGroup.setMinParticipants,
+                nearbyFarmers: state.costAndGroup.nearbyFarmers,
+                selectedFarmerIds: state.costAndGroup.selectedFarmerIds,
+                onToggleFarmerId: state.costAndGroup.toggleFarmerId,
+              }}
               submitting={state.submitting}
               bookingError={state.bookingError}
               bookingSuccess={state.bookingSuccess}

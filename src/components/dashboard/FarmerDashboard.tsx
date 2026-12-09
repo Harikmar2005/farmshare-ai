@@ -6,6 +6,8 @@ import type { AppSection } from "../Navbar.tsx";
 import { Button } from "../ui/Button.tsx";
 import { ErrorMessage } from "../ui/ErrorMessage.tsx";
 import { FarmerBookingsSection } from "./farmer/FarmerBookingsSection.tsx";
+import { FarmerDisputesSection } from "./farmer/FarmerDisputesSection.tsx";
+import { FarmerGroupBookingsSection } from "./farmer/FarmerGroupBookingsSection.tsx";
 import { FarmerProfileForm } from "./farmer/FarmerProfileForm.tsx";
 import { useFarmerDashboard } from "./farmer/useFarmerDashboard.ts";
 
@@ -25,7 +27,7 @@ export interface FarmerDashboardProps {
   onUserUpdated: (u: UserAccount) => void;
 }
 
-/** Farmer dashboard displaying farm details, nearby equipment, bookings, and reviews. */
+/** Farmer dashboard displaying farm details, nearby equipment, bookings, group rentals, and disputes. */
 export function FarmerDashboard({
   user,
   onSelectEquipment,
@@ -141,6 +143,25 @@ export function FarmerDashboard({
         reviewComment={state.reviewComment}
         onReviewCommentChange={state.setReviewComment}
         onSubmitReview={state.handleSubmitReview}
+        onOpenDispute={state.setDisputeBookingId}
+      />
+
+      <FarmerGroupBookingsSection
+        currentUserId={user.id}
+        groupBookings={state.groupBookings}
+        onRespond={state.handleGroupRespond}
+        onCancelGroup={state.handleCancelGroup}
+      />
+
+      <FarmerDisputesSection
+        disputes={state.disputes}
+        disputeBookingId={state.disputeBookingId}
+        disputeCategory={state.disputeCategory}
+        onDisputeCategoryChange={state.setDisputeCategory}
+        disputeDescription={state.disputeDescription}
+        onDisputeDescriptionChange={state.setDisputeDescription}
+        onCancelDisputeForm={() => state.setDisputeBookingId(null)}
+        onSubmitDispute={state.handleSubmitDispute}
       />
     </section>
   );

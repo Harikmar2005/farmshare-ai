@@ -8,29 +8,30 @@ Thank you for helping improve **FarmShare AI** — Tamil Nadu's bilingual agricu
 
 ```text
 farmshare-ai/
-├── shared/                     # Shared domain constants, types, and ISO/INR formatters
+├── shared/                     # Shared domain constants, types, INR/ISO formatters & costEstimator.ts
 ├── src/                        # React 19 + TypeScript + Tailwind CSS v4 frontend
 │   ├── App.tsx                 # Top-level view shell + bilingual ErrorBoundary wrappers
-│   ├── types.ts                # Frontend interfaces + runtime type guards
+│   ├── types.ts / extendedTypes.ts # Frontend interfaces + runtime type guards
 │   ├── lib/                    # API client (apiFetch, ApiError), focus trap, formatters
 │   └── components/
 │       ├── ui/                 # Shared primitives (Button, Badge, StatusPill, EmptyState, ErrorMessage)
-│       ├── equipment/          # EquipmentModal form, alternatives panel, reviews, useBookingForm
+│       ├── activity/           # ActivityPlanResults (weather, budget alert, backup machines)
+│       ├── equipment/          # EquipmentModal, CostEstimatorPanel, WeatherContextBanner, GroupBookingFields
 │       ├── marketplace/        # MarketplaceHero, Filters, Results, useEquipmentSearch
 │       ├── voice/              # FarmVoiceAssistant query controls, response panel, useVoiceAssistant
-│       ├── ai/                 # AiMatcherView results & useAiMatcher
+│       ├── ai/                 # AiMatcherView results, confidence badges & useAiMatcher
 │       ├── auth/               # DemoAccountsTab, LoginForm, RegisterForm
 │       └── dashboard/          # Role dashboards (farmer/, owner/, admin/, StatCard, BookingTable)
 ├── server/                     # Express + SQLite (better-sqlite3) TypeScript backend
 │   ├── app.ts                  # Express middleware stack, static caching, /api router mount
 │   ├── auth.ts                 # 1d JWT signing, Zod token verification, token_version checks
-│   ├── db.ts                   # SQLite schema, WAL mode, Haversine UDF, Tamil Nadu district coords
+│   ├── db.ts / dbMigrations.ts # SQLite schema, schema_migrations, WAL mode, Haversine UDF
 │   ├── ai/                     # Gemini client, prompt builders, 7-factor scoring, voice & planner
 │   ├── middleware/             # Helmet CSP, SQLite rate limiter, request logger, AppError handler
-│   ├── routes/                 # Thin Express routers delegating to services with Zod validation
-│   ├── services/               # Domain business logic (auth, bookings, owner, admin, equipment/)
+│   ├── routes/                 # Thin Express routers (including groupBookings, weather, admin, bookings)
+│   ├── services/               # Business logic (auth, bookings, groupBookings, disputes, weather, audit, owner, admin, equipment/*)
 │   ├── seed/                   # Modular demo seed data (categories, users, 28 listings, bookings)
-│   └── validation/             # Zod request body/query/param schemas
+│   └── validation/             # Zod schemas (schemas.ts + extendedSchemas.ts)
 └── tests/
     ├── api/                    # Vitest + Supertest API, security, cache, and privacy tests
     ├── frontend/               # React Testing Library + vitest-axe accessibility tests

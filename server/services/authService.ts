@@ -2,6 +2,7 @@ import { hashPassword, signToken, verifyPassword } from "../auth.ts";
 import { db } from "../db.ts";
 import { AppError } from "../middleware/errorHandler.ts";
 import type { UserRow } from "../types.ts";
+import { recordAuditEvent } from "./auditService.ts";
 import {
   clearLoginLockout,
   getActiveLockoutSeconds,
@@ -152,6 +153,12 @@ export function loginDemoAccount(userId: number) {
 /** Increments a user's token_version so all previously issued JWTs become invalid. */
 export function revokeAllTokens(userId: number): void {
   db.prepare("UPDATE users SET token_version = token_version + 1 WHERE id = ?").run(userId);
+  recordAuditEvent({
+    actorUserId: userId,
+    action: "AUTH_LOGOUT_ALL",
+    entityType: "user",
+    entityId: userId,
+  });
 }
 
 /** Verifies the user's current password, saves the new async bcrypt hash, and revokes prior tokens. */
@@ -171,4 +178,10 @@ export async function changeUserPassword(
   db.prepare(
     "UPDATE users SET password_hash = ?, token_version = token_version + 1 WHERE id = ?"
   ).run(newHash, userId);
+  recordAuditEvent({
+    actorUserId: userId,
+    action: "AUTH_PASSWORD_CHANGED",
+    entityType: "user",
+    entityId: userId,
+  });
 }

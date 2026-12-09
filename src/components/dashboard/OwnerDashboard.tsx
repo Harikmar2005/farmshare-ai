@@ -3,10 +3,17 @@ import { useEffect, useState } from "react";
 
 import { apiFetch } from "../../lib/api.ts";
 import { formatInr } from "../../lib/formatters.ts";
-import type { BookingRecord, EquipmentCategory, EquipmentItem, UserAccount } from "../../types.ts";
+import type {
+  BookingRecord,
+  EquipmentCategory,
+  EquipmentItem,
+  GroupBookingRecord,
+  UserAccount,
+} from "../../types.ts";
 import { OwnerBookingList } from "./BookingTable.tsx";
 import { OwnerEquipmentForm } from "./OwnerEquipmentForm.tsx";
 import { OwnerFleetTable } from "./OwnerFleetTable.tsx";
+import { OwnerGroupBookingsPanel } from "./OwnerGroupBookingsPanel.tsx";
 import { OwnerRevenueChart } from "./OwnerRevenueChart.tsx";
 import { StatCard } from "./StatCard.tsx";
 
@@ -32,11 +39,12 @@ interface OwnerOverviewResponse {
 }
 
 /**
- * Portal where equipment owners publish listings, approve bookings, and manage availability.
+ * Portal where equipment owners publish listings, approve bookings, confirm group requests, and verify documents.
  */
 export function OwnerDashboard({ user, refreshSignal }: OwnerDashboardProps) {
   const [data, setData] = useState<OwnerOverviewResponse | null>(null);
   const [categories, setCategories] = useState<EquipmentCategory[]>([]);
+  const [groupBookings, setGroupBookings] = useState<GroupBookingRecord[]>([]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [formMsg, setFormMsg] = useState("");
   const [ownerError, setOwnerError] = useState("");
@@ -47,11 +55,13 @@ export function OwnerDashboard({ user, refreshSignal }: OwnerDashboardProps) {
     Promise.all([
       apiFetch<OwnerOverviewResponse>("/api/owner/overview"),
       apiFetch<{ categories: EquipmentCategory[] }>("/api/categories"),
+      apiFetch<{ group_bookings: GroupBookingRecord[] }>("/api/group-bookings"),
     ])
-      .then(([oRes, cRes]) => {
+      .then(([oRes, cRes, gRes]) => {
         if (!active) return;
         setData(oRes);
         setCategories(cRes.categories);
+        setGroupBookings(gRes.group_bookings || []);
       })
       .catch((err) => {
         if (active) {
@@ -75,6 +85,24 @@ export function OwnerDashboard({ user, refreshSignal }: OwnerDashboardProps) {
       loadOwner();
     } catch (err) {
       setOwnerError(err instanceof Error ? err.message : "Could not update booking status.");
+    }
+  };
+
+  const handleGroupAction = async (groupId: number, action: "confirm" | "cancel") => {
+    setOwnerError("");
+    try {
+      await apiFetch(`/api/group-bookings/${groupId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ action }),
+      });
+      setFormMsg(
+        action === "confirm"
+          ? `Group booking #${groupId} confirmed.`
+          : `Group booking #${groupId} cancelled.`
+      );
+      loadOwner();
+    } catch (err) {
+      setOwnerError(err instanceof Error ? err.message : "Could not update group booking.");
     }
   };
 
@@ -111,6 +139,20 @@ export function OwnerDashboard({ user, refreshSignal }: OwnerDashboardProps) {
       setFormMsg(`Blocked ${blockDate} on equipment #${equipmentId}.`);
     } catch (err) {
       setOwnerError(err instanceof Error ? err.message : "Could not block date.");
+    }
+  };
+
+  const handleSubmitDocRef = async (equipmentId: number, docReference: string) => {
+    setOwnerError("");
+    try {
+      await apiFetch(`/api/equipment/${equipmentId}/verification`, {
+        method: "PATCH",
+        body: JSON.stringify({ doc_reference: docReference }),
+      });
+      setFormMsg(`Submitted verification document for equipment #${equipmentId}.`);
+      loadOwner();
+    } catch (err) {
+      setOwnerError(err instanceof Error ? err.message : "Could not submit document reference.");
     }
   };
 
@@ -216,11 +258,14 @@ export function OwnerDashboard({ user, refreshSignal }: OwnerDashboardProps) {
         </div>
       </div>
 
+      <OwnerGroupBookingsPanel groupBookings={groupBookings} onGroupAction={handleGroupAction} />
+
       <OwnerFleetTable
         listings={data.listings}
         onToggleAvailable={(item) => void handleToggleAvailable(item)}
         onDelete={(id) => void handleDeleteListing(id)}
         onBlockDate={handleBlockDate}
+        onSubmitDocRef={handleSubmitDocRef}
       />
     </section>
   );

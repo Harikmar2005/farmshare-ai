@@ -14,7 +14,10 @@ import {
   listBookingsForUser,
   updateBookingStatus,
 } from "../services/bookingService.ts";
-import type { BookingStatus } from "../types.ts";
+import { createBookingDispute, listDisputesForUser } from "../services/disputeService.ts";
+import { initiateBookingPaymentSandbox } from "../services/paymentSandboxService.ts";
+import type { BookingStatus, DisputeCategory } from "../types.ts";
+import { createDisputeSchema, paymentSandboxSchema } from "../validation/extendedSchemas.ts";
 import {
   bookingStatusSchema,
   createBookingSchema,
@@ -23,7 +26,7 @@ import {
 } from "../validation/schemas.ts";
 
 /**
- * Creates the Express router for simulated equipment booking endpoints.
+ * Creates the Express router for simulated equipment booking, dispute, and sandbox settlement endpoints.
  */
 export function createBookingsRouter(): Router {
   const router = Router();
@@ -81,6 +84,48 @@ export function createBookingsRouter(): Router {
         status
       );
       res.json({ ok: true, status: updatedStatus });
+    })
+  );
+
+  router.get(
+    "/disputes",
+    requireAuth,
+    asyncHandler((req: AuthenticatedRequest, res) => {
+      res.json({ disputes: listDisputesForUser({ id: req.user!.id, role: req.user!.role }) });
+    })
+  );
+
+  router.post(
+    "/bookings/:id/disputes",
+    requireAuth,
+    validateParams(idParamSchema),
+    validateBody(createDisputeSchema),
+    asyncHandler((req: AuthenticatedRequest, res) => {
+      const { id: bookingId } = res.locals.params as { id: number };
+      const { category, description } = req.body as {
+        category: DisputeCategory;
+        description: string;
+      };
+      const dispute = createBookingDispute(
+        bookingId,
+        { id: req.user!.id, role: req.user!.role, full_name: req.user!.full_name },
+        { category, description }
+      );
+      res.status(201).json({ dispute });
+    })
+  );
+
+  router.post(
+    "/bookings/:id/payment-sandbox",
+    requireAuth,
+    validateParams(idParamSchema),
+    validateBody(paymentSandboxSchema),
+    asyncHandler((req: AuthenticatedRequest, res) => {
+      const { id: bookingId } = res.locals.params as { id: number };
+      const { method } = req.body as { method: "UPI_SANDBOX" | "CASH_ON_DELIVERY" };
+      res.json(
+        initiateBookingPaymentSandbox(bookingId, { id: req.user!.id, role: req.user!.role }, method)
+      );
     })
   );
 

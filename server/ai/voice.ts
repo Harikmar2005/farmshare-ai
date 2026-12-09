@@ -56,11 +56,46 @@ const BOOKING_STEPS_EN = [
   "Review the calculated estimate and submit your booking request.",
 ];
 
+const TAMIL_ACRE_WORDS: Array<[string, number]> = [
+  ["ஒரு ஏக்கர்", 1],
+  ["இரண்டு ஏக்கர்", 2],
+  ["மூன்று ஏக்கர்", 3],
+  ["நான்கு ஏக்கர்", 4],
+  ["ஐந்து ஏக்கர்", 5],
+];
+
+const CROP_HINTS: Array<{ crop: string; terms: string[] }> = [
+  { crop: "Paddy", terms: ["paddy", "rice", "நெல்"] },
+  { crop: "Sugarcane", terms: ["sugarcane", "கரும்பு"] },
+  { crop: "Groundnut", terms: ["groundnut", "peanut", "நிலக்கடலை"] },
+  { crop: "Banana", terms: ["banana", "வாழை"] },
+  { crop: "Coconut", terms: ["coconut", "தென்னை"] },
+];
+
 function detectDistrict(queryLower: string, fallbackDistrict: string): string {
   for (const [dist, words] of Object.entries(DISTRICT_ALIASES)) {
     if (words.some((w) => queryLower.includes(w))) return dist;
   }
   return fallbackDistrict;
+}
+
+function detectAcreage(queryLower: string): number {
+  const numMatch = queryLower.match(/(\d+(?:\.\d+)?)\s*(?:acres?|acre|ஏக்கர்)/i);
+  if (numMatch) {
+    const val = Number(numMatch[1]);
+    if (Number.isFinite(val) && val > 0 && val <= 100) return val;
+  }
+  for (const [word, acres] of TAMIL_ACRE_WORDS) {
+    if (queryLower.includes(word)) return acres;
+  }
+  return 2;
+}
+
+function detectCrop(queryLower: string): string {
+  for (const entry of CROP_HINTS) {
+    if (entry.terms.some((t) => queryLower.includes(t))) return entry.crop;
+  }
+  return "";
 }
 
 /**
@@ -74,12 +109,14 @@ export async function processFarmVoiceQuery(input: {
   const q = input.query.trim();
   const qLower = q.toLowerCase();
   const detectedDistrict = detectDistrict(qLower, input.district || "Thanjavur");
+  const detectedAcres = detectAcreage(qLower);
+  const detectedCrop = detectCrop(qLower);
   const activeCoord = DISTRICT_COORDS[detectedDistrict] || DISTRICT_COORDS.Thanjavur;
 
   const rows = getCandidateEquipment({
-    cropType: "",
+    cropType: detectedCrop,
     activity: "",
-    farmSizeAcres: 2,
+    farmSizeAcres: detectedAcres,
     district: detectedDistrict,
   });
 
@@ -94,7 +131,7 @@ export async function processFarmVoiceQuery(input: {
         `${r.name} ${r.tamil_name} ${r.description} ${r.category_name} ${r.suitable_crops_json}`.toLowerCase();
       let rel = matchedTokens.reduce((score, tok) => (hay.includes(tok) ? score + 10 : score), 0);
       if (r.district.toLowerCase() === detectedDistrict.toLowerCase()) rel += 5;
-      if ((qLower.includes("நெல்") || qLower.includes("paddy")) && hay.includes("paddy")) rel += 4;
+      if (detectedCrop && hay.includes(detectedCrop.toLowerCase())) rel += 4;
       return { row: r, dist, rel };
     })
     .sort((a, b) => b.rel - a.rel || a.dist - b.dist);
@@ -115,10 +152,11 @@ export async function processFarmVoiceQuery(input: {
 
   const isTamil = input.language === "ta" || /[\u0B80-\u0BFF]/.test(q);
   const topLead = topMatches[0];
+  const estHrs = Math.max(2, Math.ceil(detectedAcres * 1.5));
 
   let replyText = isTamil
-    ? `${detectedDistrict} பகுதிக்கு அருகில் உங்கள் தேவைக்கு ஏற்ற ${topMatches.length} இயந்திரங்கள் கிடைக்கின்றன. குறிப்பாக ${topLead ? `${topLead.tamil_name} (₹${topLead.price_per_hour}/மணி, ${topLead.distance_km} கி.மீ)` : "பொருத்தமான இயந்திரம்"} நேரடியாக முன்பதிவு செய்ய தயாராக உள்ளது.`
-    : `Found ${topMatches.length} verified agricultural machines near ${detectedDistrict}. Top match: ${topLead ? `${topLead.name} at ₹${topLead.price_per_hour}/hr (${topLead.distance_km} km away)` : "ready to book"}.`;
+    ? `${detectedDistrict} பகுதிக்கு அருகில் (${detectedAcres} ஏக்கர்) உங்கள் தேவைக்கு ஏற்ற ${topMatches.length} இயந்திரங்கள் கிடைக்கின்றன. குறிப்பாக ${topLead ? `${topLead.tamil_name} (₹${topLead.price_per_hour}/மணி, மதிப்பீடு ~${estHrs} மணி, ${topLead.distance_km} கி.மீ)` : "பொருத்தமான இயந்திரம்"} நேரடியாக முன்பதிவு செய்ய தயாராக உள்ளது.`
+    : `Found ${topMatches.length} verified agricultural machines near ${detectedDistrict} for ~${detectedAcres} acres. Top match: ${topLead ? `${topLead.name} at ₹${topLead.price_per_hour}/hr (~${estHrs} hrs est., ${topLead.distance_km} km away)` : "ready to book"}.`;
 
   let aiMode: "gemini" | "fallback" = "fallback";
   const aiReply = await callGemini({
@@ -146,6 +184,8 @@ export async function processFarmVoiceQuery(input: {
     ai_mode: aiMode,
     language: isTamil ? "ta" : "en",
     detected_district: detectedDistrict,
+    detected_acres: detectedAcres,
+    detected_crop: detectedCrop || null,
     reply: replyText,
     booking_steps: isTamil ? BOOKING_STEPS_TA : BOOKING_STEPS_EN,
     equipment: topMatches,

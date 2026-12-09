@@ -26,7 +26,9 @@ export function VoiceResponsePanel({
         <div className="flex items-start justify-between gap-4">
           <div>
             <div className="text-xs text-slate-600">
-              {response.detected_district} ·{" "}
+              {response.detected_district}
+              {response.detected_crop ? ` · ${response.detected_crop}` : ""}
+              {response.detected_acres ? ` · ${response.detected_acres} acres` : ""} ·{" "}
               {response.ai_mode === "gemini" ? "Gemini Tamil Assistant" : "Smart Keyword Assistant"}
             </div>
             {speaking && (

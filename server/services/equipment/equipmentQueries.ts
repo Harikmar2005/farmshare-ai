@@ -210,9 +210,12 @@ export function getEquipmentDetail(
   const bookedDates = db
     .prepare(
       `SELECT booking_date, status FROM bookings
-       WHERE equipment_id = ? AND status IN ('Pending', 'Accepted')`
+       WHERE equipment_id = ? AND status IN ('Pending', 'Accepted')
+       UNION ALL
+       SELECT booking_date, ('Group ' || status) AS status FROM group_bookings
+       WHERE equipment_id = ? AND status IN ('Ready', 'Confirmed')`
     )
-    .all(id) as Array<{ booking_date: string; status: string }>;
+    .all(id, id) as Array<{ booking_date: string; status: string }>;
 
   const reviews = db
     .prepare(

@@ -16,9 +16,11 @@ import {
   getNearbyEquipmentAlternatives,
   listCategoriesWithCounts,
   listEquipment,
+  submitEquipmentDocVerification,
   type UpdateEquipmentInput,
   updateEquipmentListing,
 } from "../services/equipmentService.ts";
+import { equipmentDocSubmitSchema } from "../validation/extendedSchemas.ts";
 import {
   alternativesQuerySchema,
   createEquipmentSchema,
@@ -112,6 +114,25 @@ export function createEquipmentRouter(): Router {
       const { id } = res.locals.params as { id: number };
       deleteEquipmentListing(id, { id: req.user!.id, role: req.user!.role });
       res.json({ ok: true });
+    })
+  );
+
+  router.patch(
+    "/equipment/:id/verification",
+    requireAuth,
+    requireRole("owner", "admin"),
+    validateParams(idParamSchema),
+    validateBody(equipmentDocSubmitSchema),
+    asyncHandler((req: AuthenticatedRequest, res) => {
+      const { id } = res.locals.params as { id: number };
+      const { doc_reference } = req.body as { doc_reference: string };
+      res.json(
+        submitEquipmentDocVerification(
+          id,
+          { id: req.user!.id, role: req.user!.role },
+          doc_reference
+        )
+      );
     })
   );
 

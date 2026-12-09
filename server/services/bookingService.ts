@@ -1,12 +1,12 @@
+import { calculateRentalCostBreakdown } from "../../shared/costEstimator.ts";
 import { db } from "../db.ts";
 import { AppError } from "../middleware/errorHandler.ts";
 import type { BookingStatus } from "../types.ts";
-import {
-  type RawBookingContactRow,
-  sanitizeBookingPhones,
-  VALID_BOOKING_TRANSITIONS,
-} from "./bookingHelpers.ts";
+import { recordAuditEvent } from "./auditService.ts";
+import { VALID_BOOKING_TRANSITIONS } from "./bookingHelpers.ts";
 import { getNearbyEquipmentAlternatives } from "./equipmentService.ts";
+
+export { getBookingById, listBookingsForUser } from "./bookingQueries.ts";
 
 export interface CreateBookingInput {
   equipment_id: number;
@@ -17,108 +17,97 @@ export interface CreateBookingInput {
   delivery_village?: string;
   intended_use?: string;
   notes?: string;
+  include_operator?: boolean;
+  include_fuel?: boolean;
+  estimated_distance_km?: number;
+  disclosed_additional_fee_inr?: number;
 }
 
-/** Lists paginated bookings scoped to the requesting farmer, owner, or admin. */
-export function listBookingsForUser(
-  user: { id: number; role: "farmer" | "owner" | "admin" },
-  page: number,
-  limit: number
-) {
-  const offset = (page - 1) * limit;
-  let where = "1=1";
-  const params: unknown[] = [];
+interface BookingEquipmentRow {
+  id: number;
+  owner_id: number;
+  name: string;
+  category_slug: string;
+  price_per_hour: number;
+  price_per_day: number;
+  is_available: number;
+}
 
-  if (user.role === "farmer") {
-    where = "b.farmer_id = ?";
-    params.push(user.id);
-  } else if (user.role === "owner") {
-    where = "b.owner_id = ?";
-    params.push(user.id);
-  }
-
-  const countRow = db
-    .prepare(`SELECT COUNT(*) AS total FROM bookings b WHERE ${where}`)
-    .get(...params) as { total: number };
-
-  const rows = db
+function findBookingConflictReason(equipmentId: number, bookingDate: string): string | null {
+  const blocked = db
     .prepare(
-      `SELECT b.*, e.name AS equipment_name, e.tamil_name AS equipment_tamil_name,
-              e.image_url, e.district, e.town,
-              f.full_name AS farmer_name, f.phone AS raw_farmer_phone,
-              o.full_name AS owner_name, o.phone AS raw_owner_phone,
-              COALESCE(op.business_name, o.full_name) AS owner_business,
-              (SELECT COUNT(*) FROM reviews r WHERE r.booking_id = b.id) AS has_review
-       FROM bookings b
-       JOIN equipment e ON e.id = b.equipment_id
-       JOIN users f ON f.id = b.farmer_id
-       JOIN users o ON o.id = b.owner_id
-       LEFT JOIN owner_profiles op ON op.user_id = b.owner_id
-       WHERE ${where}
-       ORDER BY b.created_at DESC, b.id DESC
-       LIMIT ? OFFSET ?`
+      "SELECT reason FROM equipment_availability WHERE equipment_id = ? AND blocked_date = ?"
     )
-    .all(...params, limit, offset) as RawBookingContactRow[];
+    .get(equipmentId, bookingDate) as { reason: string } | undefined;
+  if (blocked) {
+    return `Date ${bookingDate} is unavailable (${blocked.reason}).`;
+  }
 
-  return {
-    bookings: rows.map((row) => sanitizeBookingPhones(row, user)),
-    pagination: {
-      page,
-      limit,
-      total: countRow.total,
-      totalPages: Math.max(1, Math.ceil(countRow.total / limit)),
-    },
-  };
-}
-
-/** Retrieves a single booking after verifying the caller is farmer, owner, or admin. */
-export function getBookingById(
-  bookingId: number,
-  user: { id: number; role: "farmer" | "owner" | "admin" }
-) {
-  const booking = db
+  const overlap = db
     .prepare(
-      `SELECT b.*, e.name AS equipment_name, e.tamil_name AS equipment_tamil_name,
-              e.image_url, e.district, e.town,
-              f.full_name AS farmer_name, f.phone AS raw_farmer_phone,
-              o.full_name AS owner_name, o.phone AS raw_owner_phone,
-              COALESCE(op.business_name, o.full_name) AS owner_business
-       FROM bookings b
-       JOIN equipment e ON e.id = b.equipment_id
-       JOIN users f ON f.id = b.farmer_id
-       JOIN users o ON o.id = b.owner_id
-       LEFT JOIN owner_profiles op ON op.user_id = b.owner_id
-       WHERE b.id = ?`
+      `SELECT id, status FROM bookings
+       WHERE equipment_id = ? AND booking_date = ? AND status IN ('Pending', 'Accepted')`
     )
-    .get(bookingId) as RawBookingContactRow | undefined;
-
-  if (!booking) {
-    throw new AppError(404, "Booking not found.", "BOOKING_NOT_FOUND");
-  }
-  if (user.role !== "admin" && booking.farmer_id !== user.id && booking.owner_id !== user.id) {
-    throw new AppError(403, "You are not authorized to view this booking.", "FORBIDDEN");
+    .get(equipmentId, bookingDate) as { id: number; status: string } | undefined;
+  if (overlap) {
+    return `Date ${bookingDate} already has an active ${overlap.status.toLowerCase()} booking for this equipment.`;
   }
 
-  return sanitizeBookingPhones(booking, user);
+  const groupOverlap = db
+    .prepare(
+      `SELECT id, status FROM group_bookings
+       WHERE equipment_id = ? AND booking_date = ? AND status IN ('Ready', 'Confirmed')`
+    )
+    .get(equipmentId, bookingDate) as { id: number; status: string } | undefined;
+  if (groupOverlap) {
+    return `Date ${bookingDate} already has a ${groupOverlap.status.toLowerCase()} community group booking.`;
+  }
+
+  return null;
 }
 
-/** Creates a simulated booking inside an atomic transaction that prevents date conflicts. */
+function computeBookingPricing(equip: BookingEquipmentRow, input: CreateBookingInput) {
+  const fulfillment =
+    input.fulfillment === "Delivery" ? ("Delivery" as const) : ("Pickup" as const);
+  const breakdown = calculateRentalCostBreakdown({
+    name: equip.name,
+    category_slug: equip.category_slug,
+    price_per_hour: equip.price_per_hour,
+    price_per_day: equip.price_per_day,
+    duration_type: input.duration_type,
+    duration_value: input.duration_value,
+    fulfillment,
+    distance_km: input.estimated_distance_km ?? 8,
+    include_operator: Boolean(input.include_operator),
+    include_fuel: Boolean(input.include_fuel),
+    disclosed_additional_fee_inr: input.disclosed_additional_fee_inr ?? 0,
+  });
+
+  const hasCustomEstimate = Boolean(
+    input.include_operator ||
+    input.include_fuel ||
+    input.disclosed_additional_fee_inr ||
+    fulfillment === "Delivery"
+  );
+  const committedTotal = hasCustomEstimate
+    ? breakdown.total_estimated_inr
+    : breakdown.base_rental_inr;
+
+  return { fulfillment, breakdown, committedTotal };
+}
+
+/** Creates a simulated booking inside an atomic transaction that prevents date and group conflicts. */
 export function createBooking(
   farmer: { id: number; full_name: string },
   input: CreateBookingInput
 ) {
   const equip = db
-    .prepare("SELECT * FROM equipment WHERE id = ? AND status = 'active'")
-    .get(input.equipment_id) as
-    | {
-        id: number;
-        owner_id: number;
-        name: string;
-        price_per_hour: number;
-        price_per_day: number;
-        is_available: number;
-      }
-    | undefined;
+    .prepare(
+      `SELECT e.*, c.slug AS category_slug
+       FROM equipment e JOIN equipment_categories c ON c.id = e.category_id
+       WHERE e.id = ? AND e.status = 'active'`
+    )
+    .get(input.equipment_id) as BookingEquipmentRow | undefined;
 
   if (!equip) {
     throw new AppError(404, "Equipment listing not found or inactive.", "EQUIPMENT_NOT_FOUND");
@@ -138,39 +127,15 @@ export function createBooking(
     });
   }
 
+  const { fulfillment, breakdown, committedTotal } = computeBookingPricing(equip, input);
   type TxOutcome = { ok: true; id: number; total_price: number } | { ok: false; conflict: string };
 
   const createBookingTx = db.transaction((): TxOutcome => {
-    const blocked = db
-      .prepare(
-        "SELECT reason FROM equipment_availability WHERE equipment_id = ? AND blocked_date = ?"
-      )
-      .get(equip.id, input.booking_date) as { reason: string } | undefined;
-    if (blocked) {
-      return {
-        ok: false,
-        conflict: `Date ${input.booking_date} is unavailable (${blocked.reason}).`,
-      };
+    const conflictReason = findBookingConflictReason(equip.id, input.booking_date);
+    if (conflictReason) {
+      return { ok: false, conflict: conflictReason };
     }
 
-    const overlap = db
-      .prepare(
-        `SELECT id, status FROM bookings
-         WHERE equipment_id = ? AND booking_date = ? AND status IN ('Pending', 'Accepted')`
-      )
-      .get(equip.id, input.booking_date) as { id: number; status: string } | undefined;
-    if (overlap) {
-      return {
-        ok: false,
-        conflict: `Date ${input.booking_date} already has an active ${overlap.status.toLowerCase()} booking for this equipment.`,
-      };
-    }
-
-    const total_price =
-      input.duration_type === "hours"
-        ? Math.round(equip.price_per_hour * input.duration_value)
-        : Math.round(equip.price_per_day * input.duration_value);
-    const fulfillment = input.fulfillment === "Delivery" ? "Delivery" : "Pickup";
     const deliveryVillage =
       fulfillment === "Delivery" ? input.delivery_village?.trim() || null : null;
     const intendedUse = input.intended_use?.trim() || null;
@@ -179,8 +144,8 @@ export function createBooking(
       .prepare(
         `INSERT INTO bookings (
           equipment_id, farmer_id, owner_id, booking_date, duration_type, duration_value,
-          total_price, fulfillment, delivery_village, intended_use, notes, status, is_simulated
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 1)`
+          total_price, cost_breakdown_json, fulfillment, delivery_village, intended_use, notes, status, is_simulated
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', 1)`
       )
       .run(
         equip.id,
@@ -189,7 +154,8 @@ export function createBooking(
         input.booking_date,
         input.duration_type,
         input.duration_value,
-        total_price,
+        committedTotal,
+        JSON.stringify(breakdown),
         fulfillment,
         deliveryVillage,
         intendedUse,
@@ -203,7 +169,7 @@ export function createBooking(
       `${farmer.full_name} requested ${equip.name} for ${input.booking_date} (${input.duration_value} ${input.duration_type}).`
     );
 
-    return { ok: true, id: Number(info.lastInsertRowid), total_price };
+    return { ok: true, id: Number(info.lastInsertRowid), total_price: committedTotal };
   });
 
   const outcome = createBookingTx();
@@ -215,12 +181,20 @@ export function createBooking(
     });
   }
 
+  recordAuditEvent({
+    actorUserId: farmer.id,
+    action: "BOOKING_CREATED",
+    entityType: "booking",
+    entityId: outcome.id,
+    details: { equipment_id: equip.id, booking_date: input.booking_date, fulfillment },
+  });
+
   return {
     id: outcome.id,
     total_price: outcome.total_price,
-    fulfillment: input.fulfillment === "Delivery" ? "Delivery" : "Pickup",
-    delivery_village:
-      input.fulfillment === "Delivery" ? input.delivery_village?.trim() || null : null,
+    cost_breakdown: breakdown,
+    fulfillment,
+    delivery_village: fulfillment === "Delivery" ? input.delivery_village?.trim() || null : null,
     intended_use: input.intended_use?.trim() || null,
     status: "Pending" as const,
     is_simulated: true,

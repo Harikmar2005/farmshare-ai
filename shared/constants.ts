@@ -77,6 +77,7 @@ export const MAP_VIEW_LIMIT = 50;
 
 export const CACHE_CATEGORIES_TTL_MS = 60_000;
 export const CACHE_EQUIPMENT_TTL_MS = 60_000;
+export const CACHE_WEATHER_TTL_MS = 15 * 60_000;
 export const CACHE_MAX_ENTRIES = 100;
 
 export const AI_DEFAULT_MODEL = "gemini-4-hydrogen";
@@ -85,3 +86,25 @@ export const AI_DEFAULT_TIMEOUT_MS = 8000;
 export const LOCKOUT_WINDOW_MS = 15 * 60 * 1000;
 export const LOCKOUT_MAX_FAILURES = 10;
 export const JWT_DEFAULT_EXPIRY = "1d";
+
+export const GROUP_BOOKING_STATUSES = [
+  "Open",
+  "Ready",
+  "Confirmed",
+  "Cancelled",
+  "Expired",
+] as const;
+
+export const GROUP_PARTICIPANT_STATUSES = ["Invited", "Accepted", "Declined", "Cancelled"] as const;
+
+export const DISPUTE_STATUSES = ["open", "investigating", "resolved", "dismissed"] as const;
+
+export const DISPUTE_CATEGORIES = [
+  "Equipment condition",
+  "Billing / pricing mismatch",
+  "Late arrival / no-show",
+  "Operator / safety concern",
+  "Other",
+] as const;
+
+export const DOC_VERIFICATION_STATUSES = ["unverified", "pending", "verified", "rejected"] as const;

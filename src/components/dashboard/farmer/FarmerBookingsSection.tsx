@@ -20,6 +20,7 @@ export interface FarmerBookingsSectionProps {
   reviewComment: string;
   onReviewCommentChange: (comment: string) => void;
   onSubmitReview: (e: FormEvent) => Promise<void>;
+  onOpenDispute?: (bookingId: number) => void;
 }
 
 /** Renders upcoming farmer bookings with accepted owner contact reveal and booking history reviews. */
@@ -36,6 +37,7 @@ export function FarmerBookingsSection({
   reviewComment,
   onReviewCommentChange,
   onSubmitReview,
+  onOpenDispute,
 }: FarmerBookingsSectionProps) {
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -105,14 +107,25 @@ export function FarmerBookingsSection({
                       </p>
                     )}
                   </div>
-                  <Button
-                    variant="danger"
-                    size="xs"
-                    onClick={() => void onCancelBooking(b.id)}
-                    className="px-3 py-1.5 font-medium shrink-0"
-                  >
-                    Cancel
-                  </Button>
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    <Button
+                      variant="danger"
+                      size="xs"
+                      onClick={() => void onCancelBooking(b.id)}
+                      className="px-3 py-1.5 font-medium"
+                    >
+                      Cancel
+                    </Button>
+                    {isAccepted && onOpenDispute && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenDispute(b.id)}
+                        className="text-[11px] font-medium text-amber-800 hover:underline cursor-pointer"
+                      >
+                        Raise Dispute
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -154,21 +167,32 @@ export function FarmerBookingsSection({
                       {b.intended_use ? ` · ${b.intended_use}` : ""}
                     </div>
                   </div>
-                  {b.status === "Completed" && !b.has_review && (
-                    <Button
-                      variant="soft"
-                      size="xs"
-                      aria-expanded={reviewBookingId === b.id}
-                      aria-controls={`review-form-${b.id}`}
-                      onClick={() => onOpenReview(b.id)}
-                      className="px-3 py-1.5 shrink-0"
-                    >
-                      Rate & Review
-                    </Button>
-                  )}
-                  {Boolean(b.has_review) && (
-                    <span className="text-xs text-slate-600 shrink-0">Reviewed</span>
-                  )}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {b.status === "Completed" && !b.has_review && (
+                      <Button
+                        variant="soft"
+                        size="xs"
+                        aria-expanded={reviewBookingId === b.id}
+                        aria-controls={`review-form-${b.id}`}
+                        onClick={() => onOpenReview(b.id)}
+                        className="px-3 py-1.5"
+                      >
+                        Rate & Review
+                      </Button>
+                    )}
+                    {Boolean(b.has_review) && (
+                      <span className="text-xs text-slate-600">Reviewed</span>
+                    )}
+                    {b.status === "Completed" && onOpenDispute && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenDispute(b.id)}
+                        className="text-[11px] font-medium text-amber-800 hover:underline cursor-pointer"
+                      >
+                        Dispute
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {reviewBookingId === b.id && (

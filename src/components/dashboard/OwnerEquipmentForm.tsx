@@ -30,6 +30,7 @@ export function OwnerEquipmentForm({ categories, onPublished, onError }: OwnerEq
   const [condition, setCondition] = useState("Excellent");
   const [description, setDescription] = useState("");
   const [crops, setCrops] = useState("Paddy, Sugarcane");
+  const [docRef, setDocRef] = useState("");
   const [uploadedImageUrl, setUploadedImageUrl] = useState(DEFAULT_EQUIP_IMG);
   const [uploading, setUploading] = useState(false);
 
@@ -69,6 +70,7 @@ export function OwnerEquipmentForm({ categories, onPublished, onError }: OwnerEq
           town: town || district,
           village: town || district,
           condition,
+          doc_reference: docRef.trim(),
           suitable_crops: crops
             .split(",")
             .map((s) => s.trim())
@@ -80,6 +82,7 @@ export function OwnerEquipmentForm({ categories, onPublished, onError }: OwnerEq
       setName("");
       setTamilName("");
       setDescription("");
+      setDocRef("");
       onPublished("Equipment listing published.");
     } catch (err) {
       onError(err instanceof Error ? err.message : "Failed to create listing.");
@@ -120,6 +123,16 @@ export function OwnerEquipmentForm({ categories, onPublished, onError }: OwnerEq
     ["owner-equip-day", "Price per Day (₹)", "number", priceDay, setPriceDay, undefined, true, 200],
     ["owner-equip-town", "Town / Village", "text", town, setTown, "e.g., Vallam", false, undefined],
     ["owner-equip-crops", "Suitable Crops", "text", crops, setCrops, undefined, false, undefined],
+    [
+      "owner-equip-doc",
+      "RC / Serial Document Ref (Optional)",
+      "text",
+      docRef,
+      setDocRef,
+      "e.g., TN-49-AG-4412",
+      false,
+      undefined,
+    ],
   ] as const;
 
   return (

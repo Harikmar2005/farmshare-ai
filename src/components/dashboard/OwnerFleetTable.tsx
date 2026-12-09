@@ -1,8 +1,9 @@
-import { Calendar, Trash2 } from "lucide-react";
+import { Calendar, FileCheck2, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 
 import { getTomorrowIso } from "../../lib/formatters.ts";
 import type { EquipmentItem } from "../../types.ts";
+import { StatusPill } from "../ui/StatusPill.tsx";
 
 /** Props for the owner equipment fleet management table. */
 export interface OwnerFleetTableProps {
@@ -14,25 +15,38 @@ export interface OwnerFleetTableProps {
   onDelete: (id: number) => void;
   /** Callback to block a specific calendar date on a listing. */
   onBlockDate: (equipmentId: number, date: string) => Promise<void>;
+  /** Callback to submit RC / registration doc reference for admin verification. */
+  onSubmitDocRef: (equipmentId: number, docReference: string) => Promise<void>;
 }
 
 /**
- * Displays the owner's equipment fleet table with availability toggle, date blocking, and removal actions.
+ * Displays the owner's equipment fleet table with availability toggle, date blocking, doc verification, and removal.
  */
 export function OwnerFleetTable({
   listings,
   onToggleAvailable,
   onDelete,
   onBlockDate,
+  onSubmitDocRef,
 }: OwnerFleetTableProps) {
   const [blockEquipId, setBlockEquipId] = useState<number | null>(null);
   const [blockDate, setBlockDate] = useState(() => getTomorrowIso());
+  const [docEquipId, setDocEquipId] = useState<number | null>(null);
+  const [docRef, setDocRef] = useState("");
 
   const handleSubmitBlock = async (e: FormEvent) => {
     e.preventDefault();
     if (!blockEquipId) return;
     await onBlockDate(blockEquipId, blockDate);
     setBlockEquipId(null);
+  };
+
+  const handleSubmitDoc = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!docEquipId || docRef.trim().length < 4) return;
+    await onSubmitDocRef(docEquipId, docRef.trim());
+    setDocEquipId(null);
+    setDocRef("");
   };
 
   return (
@@ -73,6 +87,41 @@ export function OwnerFleetTable({
         </form>
       )}
 
+      {docEquipId && (
+        <form
+          id="owner-doc-verify-form"
+          onSubmit={(e) => void handleSubmitDoc(e)}
+          className="p-3 bg-[#F8FAF5] border border-slate-200 rounded-lg flex flex-wrap items-center gap-3"
+        >
+          <label htmlFor="owner-doc-ref-input" className="text-xs font-medium text-slate-700">
+            RC / Invoice Ref for Equipment #{docEquipId}:
+          </label>
+          <input
+            id="owner-doc-ref-input"
+            type="text"
+            required
+            minLength={4}
+            placeholder="e.g., TN-49-AG-4412"
+            value={docRef}
+            onChange={(e) => setDocRef(e.target.value)}
+            className="px-2.5 py-1 text-xs border border-slate-300 rounded bg-white font-mono"
+          />
+          <button
+            type="submit"
+            className="px-3 py-1 bg-[#15803D] text-white text-xs font-semibold rounded cursor-pointer"
+          >
+            Submit for Review
+          </button>
+          <button
+            type="button"
+            onClick={() => setDocEquipId(null)}
+            className="text-xs text-slate-600 cursor-pointer"
+          >
+            Cancel
+          </button>
+        </form>
+      )}
+
       <div className="overflow-x-auto">
         {listings.length === 0 ? (
           <p className="text-xs text-slate-600 py-3">
@@ -84,9 +133,9 @@ export function OwnerFleetTable({
             <thead className="border-b border-slate-200 text-slate-600">
               <tr>
                 <th className="py-2.5 pr-4 font-medium">Equipment</th>
-                <th className="py-2.5 pr-4 font-medium">Category</th>
                 <th className="py-2.5 pr-4 font-medium">District</th>
                 <th className="py-2.5 pr-4 font-medium text-right">Hourly / Daily</th>
+                <th className="py-2.5 pr-4 font-medium">Docs</th>
                 <th className="py-2.5 pr-4 font-medium">Availability</th>
                 <th className="py-2.5 font-medium text-right">Actions</th>
               </tr>
@@ -94,11 +143,16 @@ export function OwnerFleetTable({
             <tbody className="divide-y divide-slate-100">
               {listings.map((item) => (
                 <tr key={item.id} className="hover:bg-[#F8FAF5]">
-                  <td className="py-3 pr-4 font-semibold text-slate-900">{item.name}</td>
-                  <td className="py-3 pr-4 text-slate-600">{item.category_name}</td>
+                  <td className="py-3 pr-4">
+                    <div className="font-semibold text-slate-900">{item.name}</div>
+                    <div className="text-slate-600">{item.category_name}</div>
+                  </td>
                   <td className="py-3 pr-4 text-slate-600">{item.district}</td>
                   <td className="py-3 pr-4 text-right font-mono tabular-nums text-slate-900">
                     ₹{item.price_per_hour} / ₹{item.price_per_day}
+                  </td>
+                  <td className="py-3 pr-4">
+                    <StatusPill status={item.doc_verification_status || "unverified"} />
                   </td>
                   <td className="py-3 pr-4">
                     <button
@@ -114,6 +168,19 @@ export function OwnerFleetTable({
                     </button>
                   </td>
                   <td className="py-3 text-right space-x-2 whitespace-nowrap">
+                    <button
+                      type="button"
+                      aria-expanded={docEquipId === item.id}
+                      aria-controls="owner-doc-verify-form"
+                      onClick={() => {
+                        setDocEquipId(item.id);
+                        setDocRef(item.doc_reference || "");
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 border border-slate-200 rounded text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <FileCheck2 className="w-3 h-3" aria-hidden="true" />
+                      Verify Doc
+                    </button>
                     <button
                       type="button"
                       aria-expanded={blockEquipId === item.id}
