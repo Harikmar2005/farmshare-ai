@@ -3,7 +3,6 @@ import "dotenv/config";
 import express from "express";
 import fs from "fs";
 import path from "path";
-import { createServer as createViteServer } from "vite";
 
 import { createApp } from "./server/app.ts";
 import { db, initSchema, optimizeDatabase } from "./server/db.ts";
@@ -19,6 +18,7 @@ async function startServer() {
 
   const isProd = process.env.NODE_ENV === "production";
   if (!isProd) {
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: "spa",
@@ -41,7 +41,7 @@ async function startServer() {
       })
     );
     app.use(express.static(distDir));
-    app.get("/{*path}", (_req, res) => {
+    app.get("*", (_req, res) => {
       const indexFile = path.resolve(distDir, "index.html");
       if (fs.existsSync(indexFile)) {
         res.sendFile(indexFile);

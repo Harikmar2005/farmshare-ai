@@ -28,6 +28,7 @@ RUN npm ci --omit=dev && \
 COPY --from=builder /app/dist ./dist
 COPY server.ts ./server.ts
 COPY server ./server
+COPY shared ./shared
 COPY public ./public
 
 RUN mkdir -p /app/uploads /app/data && chown -R farmshare:farmshare /app
