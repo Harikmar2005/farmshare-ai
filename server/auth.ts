@@ -165,3 +165,13 @@ export function requireRole(...roles: Array<"farmer" | "owner" | "admin">) {
     next();
   };
 }
+
+/**
+ * Extracts the verified authenticated user payload or throws 401 AUTH_REQUIRED if missing.
+ */
+export function getAuthenticatedUser(req: AuthenticatedRequest): JwtUserPayload {
+  if (!req.user) {
+    throw new AppError(401, "Authentication required", "AUTH_REQUIRED");
+  }
+  return req.user;
+}

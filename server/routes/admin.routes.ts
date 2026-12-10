@@ -1,6 +1,11 @@
 import { Router } from "express";
 
-import { type AuthenticatedRequest, requireAuth, requireRole } from "../auth.ts";
+import {
+  type AuthenticatedRequest,
+  getAuthenticatedUser,
+  requireAuth,
+  requireRole,
+} from "../auth.ts";
 import {
   asyncHandler,
   validateBody,
@@ -19,6 +24,7 @@ import { listRecentAuditLogs } from "../services/auditService.ts";
 import { resolveDispute } from "../services/disputeService.ts";
 import {
   adminEquipmentDocReviewSchema,
+  auditLogsQuerySchema,
   resolveDisputeSchema,
 } from "../validation/extendedSchemas.ts";
 import {
@@ -50,8 +56,9 @@ export function createAdminRouter(): Router {
 
   router.get(
     "/audit-logs",
-    asyncHandler((req, res) => {
-      const limit = Number(req.query.limit || 40);
+    validateQuery(auditLogsQuerySchema),
+    asyncHandler((_req, res) => {
+      const { limit } = res.locals.query as { limit: number };
       res.json({ audit_logs: listRecentAuditLogs(limit) });
     })
   );
@@ -61,9 +68,10 @@ export function createAdminRouter(): Router {
     validateParams(ownerUserIdParamSchema),
     validateBody(adminVerificationSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { ownerUserId } = res.locals.params as { ownerUserId: number };
       const { decision } = req.body as { decision: "approved" | "rejected" };
-      res.json(reviewOwnerVerification(ownerUserId, req.user!.id, decision));
+      res.json(reviewOwnerVerification(ownerUserId, user.id, decision));
     })
   );
 
@@ -86,12 +94,13 @@ export function createAdminRouter(): Router {
     validateParams(idParamSchema),
     validateBody(resolveDisputeSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id: disputeId } = res.locals.params as { id: number };
       const body = req.body as {
         status: "investigating" | "resolved" | "dismissed";
         resolution_note: string;
       };
-      res.json(resolveDispute(disputeId, req.user!.id, body));
+      res.json(resolveDispute(disputeId, user.id, body));
     })
   );
 
@@ -100,9 +109,10 @@ export function createAdminRouter(): Router {
     validateParams(idParamSchema),
     validateBody(adminUserStatusSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id } = res.locals.params as { id: number };
       const { is_active } = req.body as { is_active: boolean };
-      res.json(setUserActiveStatus(id, req.user!.id, is_active));
+      res.json(setUserActiveStatus(id, user.id, is_active));
     })
   );
 
@@ -111,9 +121,10 @@ export function createAdminRouter(): Router {
     validateParams(idParamSchema),
     validateBody(adminEquipmentStatusSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id } = res.locals.params as { id: number };
       const { status } = req.body as { status: "active" | "paused" | "flagged" };
-      res.json(setEquipmentModerationStatus(id, status, req.user!.id));
+      res.json(setEquipmentModerationStatus(id, status, user.id));
     })
   );
 
@@ -122,9 +133,10 @@ export function createAdminRouter(): Router {
     validateParams(idParamSchema),
     validateBody(adminEquipmentDocReviewSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id } = res.locals.params as { id: number };
       const { decision } = req.body as { decision: "verified" | "rejected" };
-      res.json(reviewEquipmentDocVerification(id, req.user!.id, decision));
+      res.json(reviewEquipmentDocVerification(id, user.id, decision));
     })
   );
 

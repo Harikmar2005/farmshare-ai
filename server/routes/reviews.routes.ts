@@ -1,6 +1,11 @@
 import { Router } from "express";
 
-import { type AuthenticatedRequest, requireAuth, requireRole } from "../auth.ts";
+import {
+  type AuthenticatedRequest,
+  getAuthenticatedUser,
+  requireAuth,
+  requireRole,
+} from "../auth.ts";
 import { asyncHandler, validateBody } from "../middleware/errorHandler.ts";
 import { createEquipmentReport, createReview } from "../services/equipmentService.ts";
 import { reportSchema, reviewSchema } from "../validation/schemas.ts";
@@ -17,8 +22,9 @@ export function createReviewsRouter(): Router {
     requireRole("farmer"),
     validateBody(reviewSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const body = req.body as { booking_id: number; rating: number; comment: string };
-      createReview(req.user!.id, body);
+      createReview(user.id, body);
       res.status(201).json({ ok: true });
     })
   );
@@ -28,8 +34,9 @@ export function createReviewsRouter(): Router {
     requireAuth,
     validateBody(reportSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const body = req.body as { equipment_id: number; reason: string; details?: string };
-      createEquipmentReport(req.user!.id, body);
+      createEquipmentReport(user.id, body);
       res.status(201).json({ ok: true });
     })
   );

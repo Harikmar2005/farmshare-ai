@@ -3,8 +3,9 @@ import { useState } from "react";
 
 import { TAMIL_NADU_DISTRICTS } from "../../shared/constants.ts";
 import { apiFetch } from "../lib/api.ts";
-import { getTomorrowIso } from "../lib/formatters.ts";
+import { getErrorMessage, getTodayIso, getTomorrowIso } from "../lib/formatters.ts";
 import { type ActivityPlanPayload, ActivityPlanResults } from "./activity/ActivityPlanResults.tsx";
+import { ErrorMessage } from "./ui/ErrorMessage.tsx";
 
 /** Props for the step-by-step farming activity mechanization planner. */
 export interface ActivityGuideViewProps {
@@ -62,7 +63,7 @@ export function ActivityGuideView({
       });
       setPlan(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not generate activity plan.");
+      setError(getErrorMessage(err, "Could not generate activity plan."));
     } finally {
       setLoading(false);
     }
@@ -159,7 +160,7 @@ export function ActivityGuideView({
             <input
               id="guide-date"
               type="date"
-              min={new Date().toISOString().slice(0, 10)}
+              min={getTodayIso()}
               value={plannedDate}
               onChange={(e) => setPlannedDate(e.target.value)}
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg font-mono tabular-nums"
@@ -193,14 +194,7 @@ export function ActivityGuideView({
         </div>
       </div>
 
-      {error && (
-        <div
-          role="alert"
-          className="p-4 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700"
-        >
-          {error}
-        </div>
-      )}
+      <ErrorMessage message={error} className="p-4 rounded-xl" showIcon />
 
       <div aria-live="polite">
         {plan && (

@@ -6,6 +6,7 @@ import {
   PAGINATION_DEFAULT_LIMIT,
 } from "../../../shared/constants.ts";
 import { apiFetch, isAbortError } from "../../lib/api.ts";
+import { getErrorMessage } from "../../lib/formatters.ts";
 import type { EquipmentCategory, EquipmentItem, PaginationMeta } from "../../types.ts";
 
 export { MARKETPLACE_DISTRICTS };
@@ -50,10 +51,8 @@ export function useEquipmentSearch(defaultDistrict = "All") {
       signal: controller.signal,
     })
       .then((res) => setCategories(res.categories))
-      .catch((err) => {
-        if (!isAbortError(err)) {
-          console.warn("Could not load equipment categories:", err);
-        }
+      .catch(() => {
+        // Categories are optional metadata; equipment results still render cleanly if unavailable.
       });
     return () => controller.abort();
   }, []);
@@ -103,7 +102,7 @@ export function useEquipmentSearch(defaultDistrict = "All") {
       })
       .catch((err) => {
         if (active && !isAbortError(err)) {
-          setFetchError(err instanceof Error ? err.message : "Could not load equipment listings.");
+          setFetchError(getErrorMessage(err, "Could not load equipment listings."));
         }
       })
       .finally(() => {

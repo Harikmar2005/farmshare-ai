@@ -264,5 +264,13 @@ export function updateBookingStatus(
     `${booking.equipment_name} booking for ${booking.booking_date} is now ${status}.`
   );
 
+  recordAuditEvent({
+    actorUserId: actor.id,
+    action: "BOOKING_STATUS_UPDATED",
+    entityType: "booking",
+    entityId: bookingId,
+    details: { previous_status: booking.status, status, actor_role: actor.role },
+  });
+
   return status;
 }

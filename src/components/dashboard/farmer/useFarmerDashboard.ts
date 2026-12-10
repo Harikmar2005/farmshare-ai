@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useState } from "react";
 
-import { apiFetch } from "../../../lib/api.ts";
+import { apiFetch, runAsyncAction } from "../../../lib/api.ts";
+import { getErrorMessage } from "../../../lib/formatters.ts";
 import {
   type BookingDisputeRecord,
   type BookingRecord,
@@ -68,7 +69,7 @@ export function useFarmerDashboard({
       })
       .catch((err) => {
         if (active) {
-          setActionError(err instanceof Error ? err.message : "Failed to load farmer data.");
+          setActionError(getErrorMessage(err, "Failed to load farmer data."));
         }
       })
       .finally(() => {
@@ -82,52 +83,42 @@ export function useFarmerDashboard({
   const reloadFarmerData = () => setReloadTick((t) => t + 1);
 
   const handleCancelBooking = async (id: number) => {
-    setActionError("");
-    try {
+    await runAsyncAction(setActionError, "Could not cancel booking.", async () => {
       await apiFetch(`/api/bookings/${id}/status`, {
         method: "PATCH",
         body: JSON.stringify({ status: "Cancelled" }),
       });
       reloadFarmerData();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not cancel booking.");
-    }
+    });
   };
 
   const handleGroupRespond = async (
     groupId: number,
     decision: "Accepted" | "Declined" | "Cancelled"
   ) => {
-    setActionError("");
-    try {
+    await runAsyncAction(setActionError, "Could not update group participation.", async () => {
       await apiFetch(`/api/group-bookings/${groupId}/respond`, {
         method: "POST",
         body: JSON.stringify({ decision }),
       });
       reloadFarmerData();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not update group participation.");
-    }
+    });
   };
 
   const handleCancelGroup = async (groupId: number) => {
-    setActionError("");
-    try {
+    await runAsyncAction(setActionError, "Could not cancel group booking.", async () => {
       await apiFetch(`/api/group-bookings/${groupId}/status`, {
         method: "PATCH",
         body: JSON.stringify({ action: "cancel" }),
       });
       reloadFarmerData();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not cancel group booking.");
-    }
+    });
   };
 
   const handleSubmitDispute = async (e: FormEvent) => {
     e.preventDefault();
     if (!disputeBookingId) return;
-    setActionError("");
-    try {
+    await runAsyncAction(setActionError, "Could not raise booking dispute.", async () => {
       await apiFetch(`/api/bookings/${disputeBookingId}/disputes`, {
         method: "POST",
         body: JSON.stringify({
@@ -138,16 +129,13 @@ export function useFarmerDashboard({
       setDisputeBookingId(null);
       setDisputeDescription("");
       reloadFarmerData();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not raise booking dispute.");
-    }
+    });
   };
 
   const handleSubmitReview = async (e: FormEvent) => {
     e.preventDefault();
     if (!reviewBookingId) return;
-    setActionError("");
-    try {
+    await runAsyncAction(setActionError, "Could not submit review.", async () => {
       await apiFetch("/api/reviews", {
         method: "POST",
         body: JSON.stringify({
@@ -159,15 +147,12 @@ export function useFarmerDashboard({
       setReviewBookingId(null);
       setReviewComment("");
       reloadFarmerData();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not submit review.");
-    }
+    });
   };
 
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
-    setActionError("");
-    try {
+    await runAsyncAction(setActionError, "Could not update profile.", async () => {
       const res = await apiFetch<{ user: UserAccount }>("/api/auth/profile", {
         method: "PUT",
         body: JSON.stringify({
@@ -181,9 +166,7 @@ export function useFarmerDashboard({
       onUserUpdated(res.user);
       setEditingProfile(false);
       setProfileMsg("Farm profile updated.");
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : "Could not update profile.");
-    }
+    });
   };
 
   const upcoming = bookings.filter((b) => b.status === "Pending" || b.status === "Accepted");

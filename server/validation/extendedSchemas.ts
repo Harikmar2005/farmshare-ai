@@ -83,3 +83,11 @@ export const adminEquipmentDocReviewSchema = z.object({
 export const paymentSandboxSchema = z.object({
   method: z.enum(["UPI_SANDBOX", "CASH_ON_DELIVERY"]),
 });
+
+export const auditLogsQuerySchema = z.object({
+  limit: z.preprocess(emptyToUndefined, z.coerce.number().int().min(1).max(200).default(40)),
+});
+
+export const nearbyFarmersQuerySchema = z.object({
+  district: z.preprocess(emptyToUndefined, z.string().trim().min(2).max(80).optional()),
+});

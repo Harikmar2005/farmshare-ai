@@ -1,3 +1,4 @@
+import { addDaysIso, getTodayIso, getTomorrowIso } from "../../../shared/formatters.ts";
 import { db } from "../../db.ts";
 import { AppError } from "../../middleware/errorHandler.ts";
 
@@ -20,13 +21,8 @@ export interface EquipmentAlternativeItem {
   rating_avg: number;
 }
 
-function addDaysIso(dateStr: string, days: number): string {
-  const [y, m, d] = dateStr.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
-}
-
 function findNextAvailableDate(equipmentId: number, fromDateStr: string): string {
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getTodayIso();
   const startStr = fromDateStr >= todayStr ? fromDateStr : todayStr;
 
   const blocked = db
@@ -62,7 +58,7 @@ export function getNearbyEquipmentAlternatives(
   equipmentId: number,
   dateStr?: string
 ): { equipment_id: number; date: string; alternatives: EquipmentAlternativeItem[] } {
-  const targetDate = dateStr || new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+  const targetDate = dateStr || getTomorrowIso();
 
   const source = db
     .prepare("SELECT id, category_id, latitude, longitude FROM equipment WHERE id = ?")

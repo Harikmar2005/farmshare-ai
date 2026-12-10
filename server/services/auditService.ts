@@ -1,3 +1,4 @@
+import { parseJsonRecord } from "../../shared/formatters.ts";
 import { db } from "../db.ts";
 
 export interface AuditEntryInput {
@@ -66,23 +67,15 @@ export function listRecentAuditLogs(limit = 40): AuditLogRow[] {
     created_at: string;
   }>;
 
-  return rows.map((row) => {
-    let parsed: Record<string, unknown> = {};
-    try {
-      parsed = JSON.parse(row.details_json || "{}") as Record<string, unknown>;
-    } catch {
-      parsed = {};
-    }
-    return {
-      id: row.id,
-      actor_user_id: row.actor_user_id,
-      actor_name: row.actor_name,
-      actor_role: row.actor_role,
-      action: row.action,
-      entity_type: row.entity_type,
-      entity_id: row.entity_id,
-      details: parsed,
-      created_at: row.created_at,
-    };
-  });
+  return rows.map((row) => ({
+    id: row.id,
+    actor_user_id: row.actor_user_id,
+    actor_name: row.actor_name,
+    actor_role: row.actor_role,
+    action: row.action,
+    entity_type: row.entity_type,
+    entity_id: row.entity_id,
+    details: parseJsonRecord(row.details_json),
+    created_at: row.created_at,
+  }));
 }

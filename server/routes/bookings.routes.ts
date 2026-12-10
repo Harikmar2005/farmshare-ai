@@ -1,6 +1,11 @@
 import { Router } from "express";
 
-import { type AuthenticatedRequest, requireAuth, requireRole } from "../auth.ts";
+import {
+  type AuthenticatedRequest,
+  getAuthenticatedUser,
+  requireAuth,
+  requireRole,
+} from "../auth.ts";
 import {
   asyncHandler,
   validateBody,
@@ -41,8 +46,9 @@ export function createBookingsRouter(): Router {
     requireAuth,
     validateQuery(paginationQuerySchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { page, limit } = res.locals.query as { page: number; limit: number };
-      const result = listBookingsForUser({ id: req.user!.id, role: req.user!.role }, page, limit);
+      const result = listBookingsForUser({ id: user.id, role: user.role }, page, limit);
       res.json(result);
     })
   );
@@ -52,8 +58,9 @@ export function createBookingsRouter(): Router {
     requireAuth,
     validateParams(idParamSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id: bookingId } = res.locals.params as { id: number };
-      const booking = getBookingById(bookingId, { id: req.user!.id, role: req.user!.role });
+      const booking = getBookingById(bookingId, { id: user.id, role: user.role });
       res.json({ booking });
     })
   );
@@ -64,8 +71,9 @@ export function createBookingsRouter(): Router {
     requireRole("farmer", "admin"),
     validateBody(createBookingSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const input = req.body as CreateBookingInput;
-      const created = createBooking({ id: req.user!.id, full_name: req.user!.full_name }, input);
+      const created = createBooking({ id: user.id, full_name: user.full_name }, input);
       res.status(201).json(created);
     })
   );
@@ -76,11 +84,12 @@ export function createBookingsRouter(): Router {
     validateParams(idParamSchema),
     validateBody(bookingStatusSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id: bookingId } = res.locals.params as { id: number };
       const { status } = req.body as { status: BookingStatus };
       const updatedStatus = updateBookingStatus(
         bookingId,
-        { id: req.user!.id, role: req.user!.role },
+        { id: user.id, role: user.role },
         status
       );
       res.json({ ok: true, status: updatedStatus });
@@ -91,7 +100,8 @@ export function createBookingsRouter(): Router {
     "/disputes",
     requireAuth,
     asyncHandler((req: AuthenticatedRequest, res) => {
-      res.json({ disputes: listDisputesForUser({ id: req.user!.id, role: req.user!.role }) });
+      const user = getAuthenticatedUser(req);
+      res.json({ disputes: listDisputesForUser({ id: user.id, role: user.role }) });
     })
   );
 
@@ -101,6 +111,7 @@ export function createBookingsRouter(): Router {
     validateParams(idParamSchema),
     validateBody(createDisputeSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id: bookingId } = res.locals.params as { id: number };
       const { category, description } = req.body as {
         category: DisputeCategory;
@@ -108,7 +119,7 @@ export function createBookingsRouter(): Router {
       };
       const dispute = createBookingDispute(
         bookingId,
-        { id: req.user!.id, role: req.user!.role, full_name: req.user!.full_name },
+        { id: user.id, role: user.role, full_name: user.full_name },
         { category, description }
       );
       res.status(201).json({ dispute });
@@ -121,11 +132,10 @@ export function createBookingsRouter(): Router {
     validateParams(idParamSchema),
     validateBody(paymentSandboxSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id: bookingId } = res.locals.params as { id: number };
       const { method } = req.body as { method: "UPI_SANDBOX" | "CASH_ON_DELIVERY" };
-      res.json(
-        initiateBookingPaymentSandbox(bookingId, { id: req.user!.id, role: req.user!.role }, method)
-      );
+      res.json(initiateBookingPaymentSandbox(bookingId, { id: user.id, role: user.role }, method));
     })
   );
 

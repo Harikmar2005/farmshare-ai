@@ -220,6 +220,18 @@ export interface AiRecommendationItem {
   is_demo: boolean;
 }
 
+export interface ActivityPlanListingMatch {
+  id: number;
+  name: string;
+  tamil_name: string;
+  district: string;
+  price_per_hour: number;
+  price_per_day: number;
+  image_url: string;
+  distance_km: number;
+  available_on_date?: boolean;
+}
+
 export interface ActivityPlanStep {
   stage: number;
   equipment_type: string;
@@ -227,28 +239,8 @@ export interface ActivityPlanStep {
   purpose: string;
   estimated_hours: number;
   estimated_cost: number;
-  matching_listings: Array<{
-    id: number;
-    name: string;
-    tamil_name: string;
-    district: string;
-    price_per_hour: number;
-    price_per_day: number;
-    image_url: string;
-    distance_km: number;
-    available_on_date?: boolean;
-  }>;
-  alternatives?: Array<{
-    id: number;
-    name: string;
-    tamil_name: string;
-    district: string;
-    price_per_hour: number;
-    price_per_day: number;
-    image_url: string;
-    distance_km: number;
-    available_on_date?: boolean;
-  }>;
+  matching_listings: ActivityPlanListingMatch[];
+  alternatives?: ActivityPlanListingMatch[];
 }
 
 /** Runtime type guard narrowing UserAccount.profile to FarmerProfile. */

@@ -1,7 +1,17 @@
 import { Router } from "express";
 
-import { type AuthenticatedRequest, requireAuth, requireRole } from "../auth.ts";
-import { asyncHandler, validateBody, validateParams } from "../middleware/errorHandler.ts";
+import {
+  type AuthenticatedRequest,
+  getAuthenticatedUser,
+  requireAuth,
+  requireRole,
+} from "../auth.ts";
+import {
+  asyncHandler,
+  validateBody,
+  validateParams,
+  validateQuery,
+} from "../middleware/errorHandler.ts";
 import {
   actOnGroupBooking,
   createGroupBooking,
@@ -14,6 +24,7 @@ import {
   createGroupBookingSchema,
   groupBookingActionSchema,
   groupParticipantRespondSchema,
+  nearbyFarmersQuerySchema,
 } from "../validation/extendedSchemas.ts";
 import { idParamSchema } from "../validation/schemas.ts";
 
@@ -32,9 +43,11 @@ export function createGroupBookingsRouter(): Router {
     "/farmers/nearby",
     requireAuth,
     requireRole("farmer", "admin"),
+    validateQuery(nearbyFarmersQuerySchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
-      const district = typeof req.query.district === "string" ? req.query.district : undefined;
-      res.json({ farmers: listNearbyFarmersForGroup(req.user!.id, district) });
+      const user = getAuthenticatedUser(req);
+      const { district } = res.locals.query as { district?: string };
+      res.json({ farmers: listNearbyFarmersForGroup(user.id, district) });
     })
   );
 
@@ -42,9 +55,10 @@ export function createGroupBookingsRouter(): Router {
     "/group-bookings",
     requireAuth,
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const group_bookings = listGroupBookingsForUser({
-        id: req.user!.id,
-        role: req.user!.role,
+        id: user.id,
+        role: user.role,
       });
       res.json({ group_bookings });
     })
@@ -56,11 +70,9 @@ export function createGroupBookingsRouter(): Router {
     requireRole("farmer", "admin"),
     validateBody(createGroupBookingSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const input = req.body as CreateGroupBookingInput;
-      const created = createGroupBooking(
-        { id: req.user!.id, full_name: req.user!.full_name },
-        input
-      );
+      const created = createGroupBooking({ id: user.id, full_name: user.full_name }, input);
       res.status(201).json(created);
     })
   );
@@ -72,12 +84,13 @@ export function createGroupBookingsRouter(): Router {
     validateParams(idParamSchema),
     validateBody(groupParticipantRespondSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id } = res.locals.params as { id: number };
       const body = req.body as {
         decision: "Accepted" | "Declined" | "Cancelled";
         contribution_inr?: number;
       };
-      res.json(respondToGroupBooking(id, { id: req.user!.id }, body));
+      res.json(respondToGroupBooking(id, { id: user.id }, body));
     })
   );
 
@@ -87,9 +100,10 @@ export function createGroupBookingsRouter(): Router {
     validateParams(idParamSchema),
     validateBody(groupBookingActionSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id } = res.locals.params as { id: number };
       const { action } = req.body as { action: "confirm" | "cancel" };
-      res.json(actOnGroupBooking(id, { id: req.user!.id, role: req.user!.role }, action));
+      res.json(actOnGroupBooking(id, { id: user.id, role: user.role }, action));
     })
   );
 

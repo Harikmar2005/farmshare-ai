@@ -38,6 +38,51 @@ interface OwnerBookingRow {
   farmer_phone: string | null;
 }
 
+const MONTH_LABELS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function buildMonthlySeries(
+  bookings: OwnerBookingRow[],
+  referenceDate = new Date()
+): Array<{ month: string; rentals: number; revenue: number }> {
+  const buckets: Array<{ month: string; rentals: number; revenue: number }> = [];
+  const bucketMap = new Map<string, { month: string; rentals: number; revenue: number }>();
+  const refYear = referenceDate.getUTCFullYear();
+  const refMonth = referenceDate.getUTCMonth();
+
+  for (let offset = 5; offset >= 0; offset -= 1) {
+    const dt = new Date(Date.UTC(refYear, refMonth - offset, 1));
+    const key = `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}`;
+    const entry = { month: MONTH_LABELS[dt.getUTCMonth()], rentals: 0, revenue: 0 };
+    buckets.push(entry);
+    bucketMap.set(key, entry);
+  }
+
+  for (const booking of bookings) {
+    if (booking.status !== "Accepted" && booking.status !== "Completed") continue;
+    const bookingMonth = booking.booking_date.slice(0, 7);
+    const createdMonth = booking.created_at.slice(0, 7);
+    const targetBucket = bucketMap.get(bookingMonth) ?? bucketMap.get(createdMonth);
+    if (!targetBucket) continue;
+    targetBucket.rentals += 1;
+    targetBucket.revenue += Number(booking.total_price) || 0;
+  }
+
+  return buckets;
+}
+
 /**
  * Loads owner fleet listings, privacy-filtered bookings, earnings KPIs, and monthly trends.
  */
@@ -74,14 +119,7 @@ export function getOwnerOverview(ownerId: number, actorRole: string) {
     .filter((b) => b.status === "Completed" || b.status === "Accepted")
     .reduce((sum, b) => sum + Number(b.total_price), 0);
 
-  const monthlySeries = [
-    { month: "Jul", rentals: 4, revenue: 11200 },
-    { month: "Aug", rentals: 6, revenue: 16800 },
-    { month: "Sep", rentals: 8, revenue: 21400 },
-    { month: "Oct", rentals: 11, revenue: 29500 },
-    { month: "Nov", rentals: 9, revenue: 24300 },
-    { month: "Dec", rentals: bookings.length, revenue: totalEarnings },
-  ];
+  const monthlySeries = buildMonthlySeries(bookings);
 
   return {
     stats: {

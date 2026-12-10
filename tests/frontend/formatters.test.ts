@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { parseJsonRecord, parseJsonStringRecord } from "../../shared/formatters.ts";
 import {
   addDaysIso,
   formatBookingStatus,
   formatInr,
   formatPhoneHref,
+  getErrorMessage,
   getTodayIso,
   getTomorrowIso,
   maskPhoneNumber,
@@ -33,11 +35,28 @@ describe("shared/lib formatters", () => {
     expect(addDaysIso("2026-05-10", -2)).toBe("2026-05-08");
   });
 
-  it("parses JSON string arrays safely", () => {
+  it("parses JSON string arrays, records, and string dictionaries safely", () => {
     expect(parseJsonStringArray('["Paddy","Sugarcane"]')).toEqual(["Paddy", "Sugarcane"]);
     expect(parseJsonStringArray("invalid json")).toEqual([]);
     expect(parseJsonStringArray('{"a":1}')).toEqual([]);
     expect(parseJsonStringArray('[1, "Banana", null]')).toEqual(["Banana"]);
+
+    expect(parseJsonRecord('{"hp":50,"brand":"Kubota"}')).toEqual({ hp: 50, brand: "Kubota" });
+    expect(parseJsonRecord("[1,2,3]")).toEqual({});
+    expect(parseJsonRecord("{bad json")).toEqual({});
+    expect(parseJsonRecord(null)).toEqual({});
+
+    expect(parseJsonStringRecord('{"power":"50 HP","pto":true,"count":4,"nested":{}}')).toEqual({
+      power: "50 HP",
+      pto: "true",
+      count: "4",
+    });
+  });
+
+  it("extracts display-safe error messages with fallback", () => {
+    expect(getErrorMessage(new Error("Booking failed"), "Fallback")).toBe("Booking failed");
+    expect(getErrorMessage(new Error("   "), "Fallback")).toBe("Fallback");
+    expect(getErrorMessage("raw string", "Fallback")).toBe("Fallback");
   });
 
   it("formats booking statuses in English and bilingual Tamil", () => {

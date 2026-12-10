@@ -4,29 +4,25 @@ import { AppError } from "../middleware/errorHandler.ts";
 import { listRecentAuditLogs, recordAuditEvent } from "./auditService.ts";
 import { listDisputesForUser } from "./disputeService.ts";
 
+function queryCount(sql: string): number {
+  const row = db.prepare(sql).get() as { c: number } | undefined;
+  return row?.c ?? 0;
+}
+
 /**
  * Queries aggregate platform counts, paginated management lists, and category breakdown for admins.
  */
 export function getAdminOverview(page: number, limit: number) {
   const offset = (page - 1) * limit;
 
-  const totalFarmers = (
-    db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'farmer'").get() as { c: number }
-  ).c;
-  const totalOwners = (
-    db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'owner'").get() as { c: number }
-  ).c;
-  const totalEquipment = (db.prepare("SELECT COUNT(*) AS c FROM equipment").get() as { c: number })
-    .c;
-  const totalBookings = (db.prepare("SELECT COUNT(*) AS c FROM bookings").get() as { c: number }).c;
-  const pendingVerificationsCount = (
-    db.prepare("SELECT COUNT(*) AS c FROM owner_verification WHERE status = 'pending'").get() as {
-      c: number;
-    }
-  ).c;
-  const openReportsCount = (
-    db.prepare("SELECT COUNT(*) AS c FROM reports WHERE status = 'open'").get() as { c: number }
-  ).c;
+  const totalFarmers = queryCount("SELECT COUNT(*) AS c FROM users WHERE role = 'farmer'");
+  const totalOwners = queryCount("SELECT COUNT(*) AS c FROM users WHERE role = 'owner'");
+  const totalEquipment = queryCount("SELECT COUNT(*) AS c FROM equipment");
+  const totalBookings = queryCount("SELECT COUNT(*) AS c FROM bookings");
+  const pendingVerificationsCount = queryCount(
+    "SELECT COUNT(*) AS c FROM owner_verification WHERE status = 'pending'"
+  );
+  const openReportsCount = queryCount("SELECT COUNT(*) AS c FROM reports WHERE status = 'open'");
 
   const users = db
     .prepare(

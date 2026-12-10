@@ -1,3 +1,5 @@
+import { getErrorMessage } from "./formatters.ts";
+
 // Authentication token is held strictly in JS module memory (never localStorage/sessionStorage).
 let authToken: string | null = null;
 const inFlightRequests = new Map<string, Promise<unknown>>();
@@ -94,4 +96,20 @@ export async function apiFetch<T>(url: string, options: ApiFetchOptions = {}): P
   });
   inFlightRequests.set(dedupeKey, promise);
   return promise;
+}
+
+/** Runs an async mutation while resetting and capturing display-safe error messages. */
+export async function runAsyncAction(
+  setError: (msg: string) => void,
+  fallbackMessage: string,
+  task: () => Promise<void>
+): Promise<boolean> {
+  setError("");
+  try {
+    await task();
+    return true;
+  } catch (err) {
+    setError(getErrorMessage(err, fallbackMessage));
+    return false;
+  }
 }

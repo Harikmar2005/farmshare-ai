@@ -1,6 +1,11 @@
 import { Router } from "express";
 
-import { type AuthenticatedRequest, requireAuth, requireRole } from "../auth.ts";
+import {
+  type AuthenticatedRequest,
+  getAuthenticatedUser,
+  requireAuth,
+  requireRole,
+} from "../auth.ts";
 import { asyncHandler } from "../middleware/errorHandler.ts";
 import { getOwnerOverview } from "../services/ownerService.ts";
 
@@ -15,7 +20,8 @@ export function createOwnerRouter(): Router {
     requireAuth,
     requireRole("owner", "admin"),
     asyncHandler((req: AuthenticatedRequest, res) => {
-      res.json(getOwnerOverview(req.user!.id, req.user!.role));
+      const user = getAuthenticatedUser(req);
+      res.json(getOwnerOverview(user.id, user.role));
     })
   );
 

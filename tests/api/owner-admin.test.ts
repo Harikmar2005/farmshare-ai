@@ -33,14 +33,22 @@ describe("Owner Overview, Admin Governance, and Notifications", () => {
     ownerToken = bodyAs<{ token: string }>(oRes).token;
   });
 
-  it("returns owner KPI stats and monthly revenue series", async () => {
+  it("returns owner KPI stats and database-derived monthly revenue series", async () => {
     const res = await request(app)
       .get("/api/owner/overview")
       .set("Authorization", `Bearer ${ownerToken}`);
-    const body = bodyAs<{ stats: { total_equipment: number }; monthly_series: unknown[] }>(res);
+    const body = bodyAs<{
+      stats: { total_equipment: number; total_earnings: number; confirmed_bookings: number };
+      monthly_series: Array<{ month: string; rentals: number; revenue: number }>;
+    }>(res);
     expect(res.status).toBe(200);
     expect(body.stats.total_equipment).toBeGreaterThan(0);
     expect(body.monthly_series).toHaveLength(6);
+
+    const seriesRevenue = body.monthly_series.reduce((sum, entry) => sum + entry.revenue, 0);
+    const seriesRentals = body.monthly_series.reduce((sum, entry) => sum + entry.rentals, 0);
+    expect(seriesRevenue).toBe(body.stats.total_earnings);
+    expect(seriesRentals).toBe(body.stats.confirmed_bookings);
 
     const farmerDenied = await request(app)
       .get("/api/owner/overview")

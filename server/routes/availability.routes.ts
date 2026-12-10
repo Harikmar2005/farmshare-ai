@@ -1,6 +1,11 @@
 import { Router } from "express";
 
-import { type AuthenticatedRequest, requireAuth, requireRole } from "../auth.ts";
+import {
+  type AuthenticatedRequest,
+  getAuthenticatedUser,
+  requireAuth,
+  requireRole,
+} from "../auth.ts";
 import { asyncHandler, validateBody, validateParams } from "../middleware/errorHandler.ts";
 import { updateEquipmentAvailability } from "../services/equipmentService.ts";
 import { availabilitySchema, idParamSchema } from "../validation/schemas.ts";
@@ -18,9 +23,10 @@ export function createAvailabilityRouter(): Router {
     validateParams(idParamSchema),
     validateBody(availabilitySchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id } = res.locals.params as { id: number };
       const body = req.body as { blocked_date: string; reason?: string; unblock?: boolean };
-      updateEquipmentAvailability(id, { id: req.user!.id, role: req.user!.role }, body);
+      updateEquipmentAvailability(id, { id: user.id, role: user.role }, body);
       res.json({ ok: true });
     })
   );

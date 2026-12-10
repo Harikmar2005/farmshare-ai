@@ -3,6 +3,7 @@ export {
   formatBookingStatus,
   formatInr,
   formatPhoneHref,
+  getErrorMessage,
   getTodayIso,
   getTomorrowIso,
   maskPhoneNumber,

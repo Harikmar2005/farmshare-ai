@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { CACHE_WEATHER_TTL_MS } from "../../shared/constants.ts";
 import { DISTRICT_COORDS } from "../db.ts";
 import { LruTtlCache } from "../lib/cache.ts";
@@ -81,22 +83,26 @@ function buildUnavailableResult(
   };
 }
 
-interface OpenMeteoDailyResponse {
-  daily?: {
-    time?: string[];
-    weather_code?: number[];
-    temperature_2m_max?: number[];
-    temperature_2m_min?: number[];
-    precipitation_sum?: number[];
-    precipitation_probability_max?: number[];
-    wind_speed_10m_max?: number[];
-  };
-}
+const openMeteoDailySchema = z.object({
+  time: z.array(z.string()).min(1),
+  weather_code: z.array(z.number().finite()).optional(),
+  temperature_2m_max: z.array(z.number().finite()).optional(),
+  temperature_2m_min: z.array(z.number().finite()).optional(),
+  precipitation_sum: z.array(z.number().finite()).optional(),
+  precipitation_probability_max: z.array(z.number().finite()).optional(),
+  wind_speed_10m_max: z.array(z.number().finite()).optional(),
+});
+
+const openMeteoResponseSchema = z.object({
+  daily: openMeteoDailySchema.optional(),
+});
+
+type OpenMeteoDaily = z.infer<typeof openMeteoDailySchema>;
 
 function parseOpenMeteoDaily(
   district: string,
   date: string,
-  daily: NonNullable<OpenMeteoDailyResponse["daily"]>
+  daily: OpenMeteoDaily
 ): WeatherForecastAdvisory {
   const code = Number(daily.weather_code?.[0] ?? 1);
   const tempMax = Math.round(Number(daily.temperature_2m_max?.[0] ?? 32));
@@ -171,8 +177,9 @@ export async function getWeatherContext(
       );
     }
 
-    const payload = (await response.json()) as OpenMeteoDailyResponse;
-    if (!payload.daily?.time?.length) {
+    const rawJson: unknown = await response.json();
+    const parsed = openMeteoResponseSchema.safeParse(rawJson);
+    if (!parsed.success || !parsed.data.daily) {
       return buildUnavailableResult(
         normalizedDistrict,
         date,
@@ -180,7 +187,7 @@ export async function getWeatherContext(
       );
     }
 
-    const advisory = parseOpenMeteoDaily(normalizedDistrict, date, payload.daily);
+    const advisory = parseOpenMeteoDaily(normalizedDistrict, date, parsed.data.daily);
     weatherCache.set(cacheKey, advisory);
     return advisory;
   } catch {

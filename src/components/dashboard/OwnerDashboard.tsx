@@ -1,21 +1,15 @@
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
 
-import { apiFetch } from "../../lib/api.ts";
 import { formatInr } from "../../lib/formatters.ts";
-import type {
-  BookingRecord,
-  EquipmentCategory,
-  EquipmentItem,
-  GroupBookingRecord,
-  UserAccount,
-} from "../../types.ts";
+import type { UserAccount } from "../../types.ts";
+import { ErrorMessage } from "../ui/ErrorMessage.tsx";
 import { OwnerBookingList } from "./BookingTable.tsx";
 import { OwnerEquipmentForm } from "./OwnerEquipmentForm.tsx";
 import { OwnerFleetTable } from "./OwnerFleetTable.tsx";
 import { OwnerGroupBookingsPanel } from "./OwnerGroupBookingsPanel.tsx";
 import { OwnerRevenueChart } from "./OwnerRevenueChart.tsx";
 import { StatCard } from "./StatCard.tsx";
+import { useOwnerDashboard } from "./useOwnerDashboard.ts";
 
 /** Props for the equipment owner management dashboard. */
 export interface OwnerDashboardProps {
@@ -25,150 +19,33 @@ export interface OwnerDashboardProps {
   refreshSignal: number;
 }
 
-interface OwnerOverviewResponse {
-  stats: {
-    total_equipment: number;
-    active_listings: number;
-    pending_requests: number;
-    confirmed_bookings: number;
-    total_earnings: number;
-  };
-  listings: Array<EquipmentItem & { category_name: string }>;
-  bookings: BookingRecord[];
-  monthly_series: Array<{ month: string; rentals: number; revenue: number }>;
-}
-
 /**
  * Portal where equipment owners publish listings, approve bookings, confirm group requests, and verify documents.
  */
 export function OwnerDashboard({ user, refreshSignal }: OwnerDashboardProps) {
-  const [data, setData] = useState<OwnerOverviewResponse | null>(null);
-  const [categories, setCategories] = useState<EquipmentCategory[]>([]);
-  const [groupBookings, setGroupBookings] = useState<GroupBookingRecord[]>([]);
-  const [showAddForm, setShowAddForm] = useState(false);
-  const [formMsg, setFormMsg] = useState("");
-  const [ownerError, setOwnerError] = useState("");
-  const [reloadTick, setReloadTick] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      apiFetch<OwnerOverviewResponse>("/api/owner/overview"),
-      apiFetch<{ categories: EquipmentCategory[] }>("/api/categories"),
-      apiFetch<{ group_bookings: GroupBookingRecord[] }>("/api/group-bookings"),
-    ])
-      .then(([oRes, cRes, gRes]) => {
-        if (!active) return;
-        setData(oRes);
-        setCategories(cRes.categories);
-        setGroupBookings(gRes.group_bookings || []);
-      })
-      .catch((err) => {
-        if (active) {
-          setOwnerError(err instanceof Error ? err.message : "Failed to load owner dashboard.");
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [refreshSignal, reloadTick]);
-
-  const loadOwner = () => setReloadTick((t) => t + 1);
-
-  const handleBookingDecision = async (bookingId: number, status: string) => {
-    setOwnerError("");
-    try {
-      await apiFetch(`/api/bookings/${bookingId}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({ status }),
-      });
-      loadOwner();
-    } catch (err) {
-      setOwnerError(err instanceof Error ? err.message : "Could not update booking status.");
-    }
-  };
-
-  const handleGroupAction = async (groupId: number, action: "confirm" | "cancel") => {
-    setOwnerError("");
-    try {
-      await apiFetch(`/api/group-bookings/${groupId}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({ action }),
-      });
-      setFormMsg(
-        action === "confirm"
-          ? `Group booking #${groupId} confirmed.`
-          : `Group booking #${groupId} cancelled.`
-      );
-      loadOwner();
-    } catch (err) {
-      setOwnerError(err instanceof Error ? err.message : "Could not update group booking.");
-    }
-  };
-
-  const handleToggleAvailable = async (item: EquipmentItem) => {
-    setOwnerError("");
-    try {
-      await apiFetch(`/api/equipment/${item.id}`, {
-        method: "PUT",
-        body: JSON.stringify({ is_available: !item.is_available }),
-      });
-      loadOwner();
-    } catch (err) {
-      setOwnerError(err instanceof Error ? err.message : "Could not update availability.");
-    }
-  };
-
-  const handleDeleteListing = async (id: number) => {
-    setOwnerError("");
-    try {
-      await apiFetch(`/api/equipment/${id}`, { method: "DELETE" });
-      loadOwner();
-    } catch (err) {
-      setOwnerError(err instanceof Error ? err.message : "Could not delete listing.");
-    }
-  };
-
-  const handleBlockDate = async (equipmentId: number, blockDate: string) => {
-    setOwnerError("");
-    try {
-      await apiFetch(`/api/equipment/${equipmentId}/availability`, {
-        method: "POST",
-        body: JSON.stringify({ blocked_date: blockDate, reason: "Owner maintenance / reserved" }),
-      });
-      setFormMsg(`Blocked ${blockDate} on equipment #${equipmentId}.`);
-    } catch (err) {
-      setOwnerError(err instanceof Error ? err.message : "Could not block date.");
-    }
-  };
-
-  const handleSubmitDocRef = async (equipmentId: number, docReference: string) => {
-    setOwnerError("");
-    try {
-      await apiFetch(`/api/equipment/${equipmentId}/verification`, {
-        method: "PATCH",
-        body: JSON.stringify({ doc_reference: docReference }),
-      });
-      setFormMsg(`Submitted verification document for equipment #${equipmentId}.`);
-      loadOwner();
-    } catch (err) {
-      setOwnerError(err instanceof Error ? err.message : "Could not submit document reference.");
-    }
-  };
+  const {
+    data,
+    categories,
+    groupBookings,
+    showAddForm,
+    setShowAddForm,
+    formMsg,
+    setFormMsg,
+    ownerError,
+    setOwnerError,
+    loadOwner,
+    handleBookingDecision,
+    handleGroupAction,
+    handleToggleAvailable,
+    handleDeleteListing,
+    handleBlockDate,
+    handleSubmitDocRef,
+  } = useOwnerDashboard(refreshSignal);
 
   if (!data) {
     return (
       <div className="max-w-7xl mx-auto p-8 text-sm text-slate-600">
-        {ownerError ? (
-          <div
-            role="alert"
-            className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs"
-          >
-            {ownerError}
-          </div>
-        ) : (
-          "Loading owner dashboard..."
-        )}
+        {ownerError ? <ErrorMessage message={ownerError} showIcon /> : "Loading owner dashboard..."}
       </div>
     );
   }
@@ -194,14 +71,8 @@ export function OwnerDashboard({ user, refreshSignal }: OwnerDashboardProps) {
         </button>
       </div>
 
-      {ownerError && (
-        <div
-          role="alert"
-          className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs font-medium"
-        >
-          {ownerError}
-        </div>
-      )}
+      <ErrorMessage message={ownerError} className="font-medium" showIcon />
+
       {formMsg && (
         <div
           role="status"
@@ -258,14 +129,23 @@ export function OwnerDashboard({ user, refreshSignal }: OwnerDashboardProps) {
         </div>
       </div>
 
-      <OwnerGroupBookingsPanel groupBookings={groupBookings} onGroupAction={handleGroupAction} />
+      <OwnerGroupBookingsPanel
+        groupBookings={groupBookings}
+        onGroupAction={async (groupId, action) => {
+          await handleGroupAction(groupId, action);
+        }}
+      />
 
       <OwnerFleetTable
         listings={data.listings}
         onToggleAvailable={(item) => void handleToggleAvailable(item)}
         onDelete={(id) => void handleDeleteListing(id)}
-        onBlockDate={handleBlockDate}
-        onSubmitDocRef={handleSubmitDocRef}
+        onBlockDate={async (equipmentId, blockDate) => {
+          await handleBlockDate(equipmentId, blockDate);
+        }}
+        onSubmitDocRef={async (equipmentId, docReference) => {
+          await handleSubmitDocRef(equipmentId, docReference);
+        }}
       />
     </section>
   );

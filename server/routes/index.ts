@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import { type AuthenticatedRequest, requireAuth } from "../auth.ts";
+import { type AuthenticatedRequest, getAuthenticatedUser, requireAuth } from "../auth.ts";
 import { asyncHandler, notFoundHandler, validateQuery } from "../middleware/errorHandler.ts";
 import {
   listUserNotifications,
@@ -44,7 +44,8 @@ export function createApiRouter(): Router {
     "/notifications",
     requireAuth,
     asyncHandler((req: AuthenticatedRequest, res) => {
-      res.json({ notifications: listUserNotifications(req.user!.id) });
+      const user = getAuthenticatedUser(req);
+      res.json({ notifications: listUserNotifications(user.id) });
     })
   );
 
@@ -52,7 +53,8 @@ export function createApiRouter(): Router {
     "/notifications/read",
     requireAuth,
     asyncHandler((req: AuthenticatedRequest, res) => {
-      markUserNotificationsRead(req.user!.id);
+      const user = getAuthenticatedUser(req);
+      markUserNotificationsRead(user.id);
       res.json({ ok: true });
     })
   );

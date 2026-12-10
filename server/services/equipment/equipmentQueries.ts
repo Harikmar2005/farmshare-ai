@@ -1,4 +1,4 @@
-import { parseJsonStringArray } from "../../../shared/formatters.ts";
+import { parseJsonStringArray, parseJsonStringRecord } from "../../../shared/formatters.ts";
 import { db, DISTRICT_COORDS } from "../../db.ts";
 import { categoriesCache, equipmentListCache } from "../../lib/cache.ts";
 import { AppError } from "../../middleware/errorHandler.ts";
@@ -19,7 +19,7 @@ export interface EquipmentListFilters {
 function serializeEquipmentRow(row: EquipmentQueryRow) {
   return {
     ...row,
-    specifications: JSON.parse(row.specifications_json || "{}") as Record<string, string>,
+    specifications: parseJsonStringRecord(row.specifications_json),
     suitable_crops: parseJsonStringArray(row.suitable_crops_json),
     suitable_activities: parseJsonStringArray(row.suitable_activities_json),
     is_available: Boolean(row.is_available),

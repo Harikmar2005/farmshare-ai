@@ -1,6 +1,12 @@
 import { Router } from "express";
 
-import { type AuthenticatedRequest, optionalAuth, requireAuth, requireRole } from "../auth.ts";
+import {
+  type AuthenticatedRequest,
+  getAuthenticatedUser,
+  optionalAuth,
+  requireAuth,
+  requireRole,
+} from "../auth.ts";
 import {
   asyncHandler,
   validateBody,
@@ -85,8 +91,9 @@ export function createEquipmentRouter(): Router {
     requireRole("owner", "admin"),
     validateBody(createEquipmentSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const input = req.body as CreateEquipmentInput;
-      const id = createEquipmentListing(req.user!.id, input);
+      const id = createEquipmentListing(user.id, input);
       res.status(201).json({ id });
     })
   );
@@ -98,9 +105,10 @@ export function createEquipmentRouter(): Router {
     validateParams(idParamSchema),
     validateBody(updateEquipmentSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id } = res.locals.params as { id: number };
       const input = req.body as UpdateEquipmentInput;
-      updateEquipmentListing(id, { id: req.user!.id, role: req.user!.role }, input);
+      updateEquipmentListing(id, { id: user.id, role: user.role }, input);
       res.json({ ok: true });
     })
   );
@@ -111,8 +119,9 @@ export function createEquipmentRouter(): Router {
     requireRole("owner", "admin"),
     validateParams(idParamSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id } = res.locals.params as { id: number };
-      deleteEquipmentListing(id, { id: req.user!.id, role: req.user!.role });
+      deleteEquipmentListing(id, { id: user.id, role: user.role });
       res.json({ ok: true });
     })
   );
@@ -124,15 +133,10 @@ export function createEquipmentRouter(): Router {
     validateParams(idParamSchema),
     validateBody(equipmentDocSubmitSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { id } = res.locals.params as { id: number };
       const { doc_reference } = req.body as { doc_reference: string };
-      res.json(
-        submitEquipmentDocVerification(
-          id,
-          { id: req.user!.id, role: req.user!.role },
-          doc_reference
-        )
-      );
+      res.json(submitEquipmentDocVerification(id, { id: user.id, role: user.role }, doc_reference));
     })
   );
 

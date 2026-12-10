@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import { type AuthenticatedRequest, requireAuth } from "../auth.ts";
+import { type AuthenticatedRequest, getAuthenticatedUser, requireAuth } from "../auth.ts";
 import { AppError, asyncHandler, validateBody } from "../middleware/errorHandler.ts";
 import { createRateLimiter } from "../middleware/security.ts";
 import {
@@ -110,7 +110,8 @@ export function createAuthRouter(): Router {
     "/logout-all",
     requireAuth,
     asyncHandler((req: AuthenticatedRequest, res) => {
-      revokeAllTokens(req.user!.id);
+      const user = getAuthenticatedUser(req);
+      revokeAllTokens(user.id);
       res.json({ ok: true, message: "All active sessions have been signed out." });
     })
   );
@@ -120,11 +121,12 @@ export function createAuthRouter(): Router {
     requireAuth,
     validateBody(changePasswordSchema),
     asyncHandler(async (req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const { current_password, new_password } = req.body as {
         current_password: string;
         new_password: string;
       };
-      await changeUserPassword(req.user!.id, current_password, new_password);
+      await changeUserPassword(user.id, current_password, new_password);
       res.json({
         ok: true,
         message: "Password updated. All previous sessions have been signed out.",
@@ -136,7 +138,8 @@ export function createAuthRouter(): Router {
     "/me",
     requireAuth,
     asyncHandler((req: AuthenticatedRequest, res) => {
-      const userObj = buildUserResponse(req.user!.id);
+      const user = getAuthenticatedUser(req);
+      const userObj = buildUserResponse(user.id);
       if (!userObj) {
         throw new AppError(404, "User not found.", "USER_NOT_FOUND");
       }
@@ -149,8 +152,9 @@ export function createAuthRouter(): Router {
     requireAuth,
     validateBody(updateProfileSchema),
     asyncHandler((req: AuthenticatedRequest, res) => {
+      const user = getAuthenticatedUser(req);
       const input = req.body as ProfileUpdateInput;
-      const updated = updateUserProfile(req.user!.id, req.user!.role, input);
+      const updated = updateUserProfile(user.id, user.role, input);
       res.json({ user: updated });
     })
   );
